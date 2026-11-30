@@ -1,6 +1,6 @@
 # Estado del proyecto y pendientes para continuar
 
-27 de noviembre de 2026. Este documento basta para retomar el trabajo **solo con lo que está en los repositorios**: nada de lo necesario vive fuera de git.
+30 de noviembre de 2026. Este documento basta para retomar el trabajo **solo con lo que está en los repositorios**: nada de lo necesario vive fuera de git.
 
 ## 1. Dónde quedó todo
 
@@ -11,20 +11,25 @@
 | M1: despacho aprendido (Q-learning y SARSA), también en Unity | Hecho | `docs/especificacion_mejoras.md`, `docs/resultados_mejoras.md` |
 | Hileras reales y rutas de la industria (H0–H8 y H6: cabecera, pasadas, Dubins, A* con rumbo, trace 2.4, descarga en marcha) | Hecho | `docs/planes/plan_hileras_y_rutas.md`, `docs/resultados_hileras.md`, `docs/especificacion_terreno.md` §14 |
 | Temas del curso: dónde se usa cada uno y con qué resultado | Hecho | `docs/temas_del_curso.md` |
+| Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
+| Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: #40 y el PR de este documento). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final.
-- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #10). Unity 6000.3.7f1.
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: #45, 30 de noviembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #12). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
 
-| Configuración | Ticks | Ocio |
+| Configuración | Ticks | Ocio total (suma de las 2 cosechadoras) |
 |---|---|---|
 | Movimiento por celdas, `anticipada_plus` | 1463 | 360 |
 | Hileras, `anticipada_plus` | 1966 | 433 |
 | Hileras + descarga en marcha, `anticipada_plus` (la mejor) | 1897 | 340 |
 | Hileras, SARSA | 1869 | 406 |
+| Hileras + descarga en marcha, SARSA reentrenado (K2) | 1827 | 160 |
+
+El trace también trae `tiempo_ocioso_cosechadora`, que es el promedio por cosechadora (la mitad de estos valores). Con incertidumbre (`escenario_g_incertidumbre`, 20 seeds) los números sí varían: ver `docs/resultados_terreno.md`.
 
 ## 2. Forma de trabajo acordada
 
@@ -36,15 +41,15 @@
 - **Decisiones:** cada una va a `docs/decisiones.md`, con su alternativa y su porqué.
 - **Datos externos:** todo dato externo lleva su fuente y su licencia (`geo.atribucion`).
 - **Commits y PRs:** los commits hechos con Claude Code terminan con `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; las descripciones de PR, con la línea de Claude Code.
-- **Ruido de Unity:** `Assets/Art/Materials/Placa_Agente.mat` aparece modificado solo (TextMeshPro cambia `_ScaleRatioC`). No se sube; si molesta, se restaura con git después de revisarlo.
+- **Ruido de Unity:** al correr Unity aparecen modificados `Assets/Art/Materials/Placa_Agente.mat` (TextMeshPro cambia `_ScaleRatioC`) y, con PlayMode, el atlas dinámico de `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Fallback.asset`. No se suben; se restauran con git después de revisarlos.
 
 ## 3. Cómo correr y regenerar todo
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .     # incluye shapely, pyproj y rasterio (mapa y relieve)
-pytest                                                   # 786 pruebas
-bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~2.5 min con 24 núcleos)
+pytest                                                   # 792 pruebas
+bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~3 min con 24 núcleos)
 ```
 
 | Para | Comando |
@@ -54,26 +59,31 @@ bash scripts/correr_todos.sh                             # A–G, gráficas, exp
 | Reentrenar M1 (~21 min por algoritmo en G) | `python tools/entrenar_despacho.py config/<escenario>.json --algoritmo {qlearning,sarsa} --episodios 60 --epsilon 0.2`; las tablas quedan en `config/aprendizaje/` y se versionan |
 | Regenerar el mapa desde el KML y el DEM (sin red) | `python tools/kml_a_mapa.py --figura` |
 | Traces para Unity | `python tools/exportar_traces_unity.py ../harvest-simu-visualization/Assets/Data/Traces/<carpeta> --escenarios ... --estrategias ... --seed 0`; se documentan en `Assets/Data/Traces/README.md` |
-| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 84/84 |
+| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 84/84. Con `-testPlatform PlayMode`: 13/13 |
 | Capturas de Unity | `Unity -batchmode -projectPath ... -executeMethod HarvestSim.Editor.HarvestCapture.CaptureFromCommandLine -captureDir <carpeta> -captureTrace <Assets/...json> -captureTick N [-captureFraction 0.5] [-captureHud] -quit` |
 
 **Escenarios con mapa:**
 - `escenario_g` (celdas);
 - `escenario_g_hileras` (hileras; tiene tablas de M1);
-- `escenario_g_en_marcha` (hileras + descarga en marcha).
+- `escenario_g_en_marcha` (hileras + descarga en marcha; tiene tablas de M1);
+- `escenario_g_incertidumbre` (celdas, con rendimiento variable y retrasos de mensajes).
+
+**Regresión de G:** `tests/test_regresion_g.py`. Si un cambio a G es a propósito, se regenera con `python tools/generar_regresion_g.py` y se regeneran los traces de G de Unity.
 
 ## 4. Pendientes, en orden
 
 ### 4.1 Cerrar lo que quedó a medias
 
-1. **Reentrenar M1 con descarga en marcha.** Las tablas de `escenario_g_hileras` aprendieron con la transferencia detenida. Con la descarga en marcha, SARSA baja el ocio (−9 %) pero termina 10 % más tarde.
-    - Entrenar en `escenario_g_en_marcha`: `entrenar_despacho.py config/escenario_g_en_marcha.json`, unos 25 min con los dos algoritmos en paralelo.
-    - Repetir `hileras_g_en_marcha.json` con las tablas nuevas.
-2. **G con incertidumbre:** rendimiento variable y retrasos de mensajes. Hoy las 20 seeds de G dan lo mismo y los IC son 0. Agregar un `escenario_g_incertidumbre` (como `estrategias_incertidumbre.json` hace con D) y correr los experimentos de G.
-3. **Pasar `development` a `main`** para la entrega final, con el README y `docs/autoevaluacion.md` al día.
-4. **Unity:**
-    - correr las pruebas PlayMode, que solo se han corrido en EditMode;
-    - revisar la panorámica negra de la captura en modo batch (también pasa con traces 2.2; es de la herramienta de captura, no de los datos).
+K1–K4 están hechas (30 de noviembre; detalle en `docs/plan_terreno.md` §«Cierre antes de M2» y en `docs/planes/bitacora.md`):
+- **K1:** regresión de G.
+- **K2:** M1 reentrenado con descarga en marcha. Con incertidumbre, SARSA da −26 % de ocio.
+- **K3:** G con incertidumbre; corrigió un atasco de R13.
+- **K4:** PlayMode 13/13 y la panorámica de las capturas.
+
+Falta:
+
+1. **Pasar `development` a `main` (K5)** para la entrega final, con el README y `docs/autoevaluacion.md` al día. Se confirma con Joel antes de hacerlo.
+2. **M1 con incertidumbre en G por celdas** (opcional). Las tablas se buscan por el nombre del escenario, y `politica.qtabla` es una sola ruta para los dos algoritmos; haría falta algo como `politica.qtabla_escenario`.
 
 ### 4.2 Mejoras M2–M12 (en este orden; el detalle está en `docs/plan_terreno.md` §«Mejoras»)
 

@@ -8,13 +8,22 @@ Las **cosechadoras** recorren un campo en cuadrícula en serpentina. Cuando una 
 
 - **Línea base reactiva** (primera entrega): el carro sale solo cuando la cosechadora ya está llena.
 - **Estrategias de coordinación** (segunda entrega): subasta Contract Net y despacho anticipado.
-- **Campo real** (escenario G): El Pueblito, con su forma, caminos y relieve sacados del KML y del DEM.
+- **Campo real** (escenario G): El Pueblito (Teocaltiche, Jalisco), con su forma, caminos y relieve sacados del KML y del DEM.
+  - En una cuadrícula de 12 m orientada con los surcos.
+  - Reglas nuevas: R12, nadie sale del predio; R13, los carros no pisan el cultivo en pie.
+  - Con hileras: cabeceras, pasadas paralelas a las hileras, vueltas Dubins (R14) y descarga en marcha.
+- **Mejoras** (desactivadas por defecto): despacho aprendido M1, con Q-learning y SARSA escritos por el equipo.
 
 La simulación está escrita en Python y produce un log por corrida (`trace.json`). El visor, las métricas, las gráficas, los experimentos y el dashboard **solo leen ese archivo**: la simulación es la única fuente de verdad.
 
-> **Estado (24 de noviembre de 2026): segunda entrega integrada en `development`.** Varios agentes (franjas), obstáculos, rutas en el tiempo con reservas, subasta Contract Net con despacho anticipado, aleatoriedad con semilla, combustible con recargas, restricciones de seguridad registradas, costo J y servidor FastAPI para Unity. Seis escenarios (A–F): A, B y C siguen dando exactamente las métricas de la primera entrega (`tests/test_regresion.py`). **Resultados y respuestas a la retro:** [`docs/resultados_entrega2.md`](docs/resultados_entrega2.md). Qué se construyó: [`docs/especificacion_segunda_entrega.md`](docs/especificacion_segunda_entrega.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
-
-> **Terreno real (25 de noviembre de 2026).** El escenario **G** simula el cultivo real de **El Pueblito** (Teocaltiche, Jalisco) a partir del KML: 3 lotes, arboleda y caminos en una cuadrícula de 12 m orientada con los surcos, relieve del DEM Copernicus GLO-30 y dos reglas nuevas (R12: nadie sale del predio; R13: los carros no pisan el cultivo en pie). El trace pasa a **2.3** solo cuando hay mapa; A–F no cambian. Resultados: [`docs/resultados_terreno.md`](docs/resultados_terreno.md). Contrato: [`docs/especificacion_terreno.md`](docs/especificacion_terreno.md).
+> **Estado (30 de noviembre de 2026): todo integrado en `development`.**
+> - Segunda entrega: escenarios A–F, subasta Contract Net, despacho anticipado, combustible, costo J y servidor FastAPI.
+> - Campo real de El Pueblito (escenario G, trace 2.3).
+> - Hileras reales con vueltas Dubins y descarga en marcha (trace 2.4).
+> - Despacho aprendido M1 (Q-learning y SARSA).
+> - G con incertidumbre.
+>
+> Hay 792 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
 
 ---
 
@@ -31,7 +40,7 @@ pip install -e .
 bash scripts/correr_todos.sh     # simula A–G, valida, grafica, corre los experimentos (incluido G) y arma el dashboard
 ```
 
-Al terminar, abre **`runs/dashboard.html`** en el navegador: junta el entorno, los indicadores y los experimentos de A–G en una sola página. La corrida completa tarda unos 2.5 minutos con 24 núcleos; casi todo es de los experimentos de 20 seeds, que se reparten entre los núcleos disponibles.
+Al terminar, abre **`runs/dashboard.html`** en el navegador: junta el entorno, los indicadores y los experimentos de A–G en una sola página. La corrida completa tarda unos 3 minutos con 24 núcleos (medido el 30 de noviembre de 2026); casi todo es de los experimentos de 20 seeds, que se reparten entre los núcleos disponibles.
 
 Para comprobar que todo funciona desde cero en una carpeta limpia (crea un entorno virtual temporal, instala, corre `pytest` y `correr_todos.sh`):
 
@@ -45,13 +54,14 @@ Otras formas de correr las estrategias y el campo real:
 
 ```bash
 python -m harvest_sim.cli config/escenario_e.json --estrategia anticipada_plus --seed 3
-python -m harvest_sim.cli config/escenario_g.json --estrategia anticipada_plus               # campo real (trace 2.3), ~25 s
+python -m harvest_sim.cli config/escenario_g.json --estrategia anticipada_plus               # campo real (trace 2.3), ~11 s
 python tools/correr_experimento.py config/experimentos/estrategias.json --procesos 8   # D, E, F × 4 estrategias × 20 seeds
 python tools/correr_experimento.py config/experimentos/terreno_g_estrategias.json --procesos 8   # G (campo real) × 4 estrategias × 20 seeds
 python tools/verificar_terreno.py                                                       # reglas R10, R12 y R13 en G desde el trace
 python -m harvest_sim.cli config/escenario_g_hileras.json --estrategia anticipada_plus     # G con hileras: cabecera, pasadas, vueltas Dubins (trace 2.4)
 python tools/verificar_terreno.py --movimiento hileras                                   # lo mismo con hileras (y R14)
 python -m harvest_sim.cli config/escenario_g_en_marcha.json --estrategia anticipada_plus  # H6: el carro recibe al lado, sin que la cosechadora se detenga
+python -m harvest_sim.cli config/escenario_g_incertidumbre.json --estrategia anticipada_plus --seed 5   # G con rendimiento variable y mensajes retrasados
 python tools/kml_a_mapa.py --figura                                                     # regenera config/mapas/el_pueblito.json desde el KML
 ```
 
@@ -60,6 +70,16 @@ python tools/kml_a_mapa.py --figura                                             
 ## Resultados
 
 **Terreno real, escenario G** (detalle en [`docs/resultados_terreno.md`](docs/resultados_terreno.md)): en El Pueblito el despacho anticipado baja el ocio de las cosechadoras un 52 % (55 % con `anticipada_plus`) y el costo J un 28 %, porque los traslados desde la bodega son largos. Respetar el cultivo en pie (R13) cuesta entre 1.4 % y 2.2 % más de tiempo, y evita que los carros con despacho anticipado pasen hasta 864 m sobre maíz sin cosechar. El relieve (pendiente media de 1.5 %) sube el combustible un 1.6 % con el factor por defecto. 340 corridas; con R13, 0 colisiones, 0 salidas del predio y 0 m de carro sobre cultivo.
+
+**Hileras y descarga en marcha** (detalle en [`docs/resultados_hileras.md`](docs/resultados_hileras.md)):
+- Con hileras reales la cosecha tarda 29–35 % más, pero sin cortar hileras, sin pisar cultivo y sin vueltas de radio 0.
+- La descarga en marcha (el carro recibe al lado mientras la cosechadora avanza) baja el ocio un 19–21 %.
+
+**Despacho aprendido M1** (detalle en [`docs/resultados_mejoras.md`](docs/resultados_mejoras.md)):
+- SARSA baja el ocio un 37 % contra el umbral fijo en G por celdas.
+- Reentrenado con descarga en marcha y evaluado con incertidumbre que no vio al entrenar, baja el ocio un 26 % (±7.6 %) y el tiempo un 6 %.
+
+**G con incertidumbre** (detalle en [`docs/resultados_terreno.md`](docs/resultados_terreno.md)): con rendimiento variable y mensajes retrasados, `anticipada_plus` baja el ocio un 41 % (±2.5 %) contra la base. Son 20 seeds con IC 95 % reales.
 
 **Segunda entrega** (detalle, IC 95 % y figuras en [`docs/resultados_entrega2.md`](docs/resultados_entrega2.md)): en D y E, atender desde la bodega y encadenar servicios (`anticipada_plus`) baja el ocio de las cosechadoras entre 36 % y 40 % y el costo J entre 31 % y 36 %; el umbral de aviso por sí solo apenas cambia el ocio (−1 %); la capacidad del carro solo importa cuando la política la usa; y en F (combustible escaso e incertidumbre) la línea base le gana a la subasta. 640 corridas sin colisiones ni bloqueos.
 
@@ -99,8 +119,9 @@ python -m harvest_sim.cli ──► simulacion.ejecutar
 - **El log** guarda solo cambios: posición, estado, carga y combustible de cada agente, celdas cosechadas, depósitos, bloqueos, restricciones y mensajes, cada uno con su acto comunicativo (`LLENA` es una petición, `PROPUESTA` una oferta, `TRANSFERENCIA_TERMINADA` un aviso). Cada tick lleva un checksum.
   - A–F escriben el formato **2.2**.
   - G, que trae mapa, escribe el **2.3**: caminos, fuera de campo, lotes, relieve y formas reales.
-  - El validador acepta 2.1, 2.2 y 2.3.
-- **Reglas R1–R13.** Dentro del mapa, un paso por tick, nunca dos agentes en la misma celda, transferencia solo entre vecinos, conservación del grano, obstáculos (R10), combustible nunca negativo (R11), nadie fuera del predio (R12) y carros fuera del cultivo en pie (R13). Las pruebas de mundo y de integración las verifican en cada tick de las corridas reales.
+  - Con `politica.movimiento = "hileras"` escribe el **2.4**: cabecera, pasadas y la curva de cada vuelta (`TRAYECTORIA`).
+  - El validador acepta de 2.1 a 2.4. Cada versión solo agrega campos a la anterior.
+- **Reglas R1–R14.** Dentro del mapa, un paso por tick, nunca dos agentes en la misma celda, transferencia solo entre vecinos, conservación del grano, obstáculos (R10), combustible nunca negativo (R11), nadie fuera del predio (R12), carros fuera del cultivo en pie (R13) y, con hileras, entrar a una pasada solo de frente (R14). Las pruebas de mundo y de integración las verifican en cada tick de las corridas reales.
 
 El detalle está en las especificaciones ([primera entrega](docs/especificacion_primera_entrega.md), [segunda entrega](docs/especificacion_segunda_entrega.md) y [terreno](docs/especificacion_terreno.md)) y en [`docs/ontologia.md`](docs/ontologia.md).
 
@@ -164,7 +185,7 @@ La comparación entre escenarios acepta hasta 6 (A–F). G dura unas 10 veces m�
 | `2_ocioso_acumulado.png` | ¿Cuánto ha esperado la cosechadora hasta ahora? |
 | `3_distancia_cosechadora_carro.png` | ¿Qué tan lejos está el carro? |
 | `4_flujo_del_grano.png` | ¿Cuánto grano llegó a la bodega y cuánto va en camino? |
-| `7_combustible.png` | ¿Cuánto combustible le queda a cada agente? (solo traces 2.2 y 2.3) |
+| `7_combustible.png` | ¿Cuánto combustible le queda a cada agente? (traces con combustible: 2.2 en adelante) |
 | `5_mapa_espera.png`, `6_mapa_trafico.png` | ¿Dónde espera la cosechadora? ¿Por dónde pasan los agentes? |
 | `runs/comparacion/comparacion_escenarios.png` | ¿Cómo se comparan los escenarios (6 indicadores)? |
 | `runs/comparacion/resumen.csv`, `resumen.md` | Todas las métricas (CSV) y las principales (Markdown) |
@@ -186,6 +207,10 @@ python tools/correr_experimento.py config/experimentos/estrategias.json --proces
 | `terreno_g_pendiente.json` | G con el factor de pendiente de 0 a 8 |
 | `terreno_g_r13.json` | G con R13 contra G sin R13 (compactación del suelo) |
 | `m1_despacho.json`, `m1_despacho_incertidumbre.json` | Despacho aprendido (Q-learning y SARSA) contra el umbral fijo y la subasta, en D y G (M1) |
+| `terreno_g_incertidumbre.json` | G con incertidumbre × 4 estrategias × 20 seeds (IC reales en el campo real) |
+| `hileras_g.json`, `hileras_g_en_marcha.json` | G por hileras × 4 estrategias, y transferencia detenida contra descarga en marcha |
+| `m1_despacho_hileras.json` | M1 con hileras (tablas de `escenario_g_hileras`) |
+| `m1_despacho_en_marcha.json`, `m1_despacho_en_marcha_incertidumbre.json` | M1 con descarga en marcha (tablas de `escenario_g_en_marcha`), sin y con incertidumbre |
 
 Un experimento es un JSON en `config/experimentos/` con estos campos:
 - los escenarios;
@@ -200,7 +225,7 @@ Escribe en `runs/experimentos/<nombre>/`:
 - con estrategias, `comparacion.csv` (pareada contra `base`) y `ablacion.csv` (costo J);
 - las gráficas de sensibilidad y de estrategias.
 
-Con `"referencia": "<estrategia>"`, la comparación pareada se hace contra esa estrategia en vez de `base`. Sin incertidumbre (A–E y G), todas las seeds dan lo mismo y el resumen lo indica («sin variación»).
+Con `"referencia": "<estrategia>"`, la comparación pareada se hace contra esa estrategia en vez de `base`. Sin incertidumbre (A–E y las variantes de G sin ella), todas las seeds dan lo mismo y el resumen lo indica («sin variación»). `escenario_g_incertidumbre` y los barridos de `incertidumbre.*` sí varían.
 
 ### Mejoras: despacho aprendido (M1)
 
@@ -261,7 +286,11 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 - **Agentes:** cualquier número de cosechadoras y carros (`num_cosechadoras`, `num_carros`); cada cosechadora cosecha su franja o zona.
 - **Tasas:** son unidades de grano por tick; transferir o descargar `q` unidades dura `ceil(q / tasa)` ticks.
 - **Secciones opcionales.** Cada una tiene valores por defecto que reproducen la línea base:
-  - `politica`: `asignacion` directa o subasta, `umbral_aviso`, `atender_desde_bodega`, `encadenar_servicios`, `respetar_cultivo`, y `aviso` y `qtabla` (M1, despacho aprendido);
+  - `politica`:
+    - `asignacion` directa o subasta, `umbral_aviso`, `atender_desde_bodega`, `encadenar_servicios` y `respetar_cultivo`;
+    - `movimiento` (`celdas` o `hileras`) y `descarga_en_marcha` (requiere hileras);
+    - `aviso` y `qtabla` (M1, despacho aprendido);
+  - `maquinas`: radios de giro y velocidades (solo cuentan con hileras);
   - `incertidumbre`: rendimiento por celda, duración extra y retraso de mensajes;
   - `combustible`: tanques, consumos, reserva, recarga y `factor_pendiente`;
   - `costo`: los pesos de J.
@@ -273,11 +302,12 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 ## Pruebas y CI
 
 ```bash
-pytest                                                    # 742 pruebas
+pytest                                                    # 792 pruebas
 pytest tests/test_integracion.py                          # corridas completas de A–F (y D, E, F con las 4 estrategias)
 pytest tests/test_terreno_integracion.py                  # G completo: R10, R12, R13 y compactación del suelo
 python tools/verificar_terreno.py                         # G × 4 estrategias × 20 seeds (~3 min), revisado desde el trace
 pytest tests/test_regresion.py                            # A, B y C contra las métricas de v0.1
+pytest tests/test_regresion_g.py                          # G (celdas, hileras, en marcha) contra su línea base; ~35 s
 pytest tests/test_mundo.py::test_serpentina_cubre_todo_el_campo
 ```
 
@@ -287,11 +317,13 @@ pytest tests/test_mundo.py::test_serpentina_cubre_todo_el_campo
 | `test_mensajes.py`, `test_cosechadora.py`, `test_carro.py` | Buzón y máquinas de estados de los agentes |
 | `test_integracion.py` | R1–R11, terminación, mensajes y retraso, subasta, pasillo E (4 estrategias × 20 seeds), recargas, checksums y reproducibilidad sobre las corridas reales |
 | `test_regresion.py` | A, B y C dan las métricas guardadas de `v0.1-entrega1` |
+| `test_regresion_g.py` | G congelado: métricas y huella de todos los ticks. Se regenera a propósito con `tools/generar_regresion_g.py` |
 | `test_cosechadora_subasta.py`, `test_servidor.py` | Cosechadora administradora de la subasta y servidor FastAPI |
 | `test_trace.py`, `test_metricas.py`, `test_campo.py`, `test_validador.py`, `test_generador.py`, `test_experimentos.py`, `test_plots.py` | Log, métricas, campo, validador, experimentos y gráficas |
-| `test_viewer.py`, `test_dashboard.py` | Visor (2.1, 2.2 y 2.3) y dashboard sin ventana |
+| `test_viewer.py`, `test_dashboard.py` | Visor (2.1 a 2.4) y dashboard sin ventana |
 | `test_formato_23.py`, `test_mapa.py`, `test_relieve.py` | Trace 2.3, conversión del KML al mapa (área, caminos soldados, red conectada) y relieve del DEM |
-| `test_mundo_mapa.py`, `test_terreno_integracion.py` | Mundo con mapa (R12, R13, zonas, bodega y bases del mapa) y corrida completa de G |
+| `test_mundo_mapa.py`, `test_terreno_integracion.py` | Mundo con mapa (R12, R13, zonas, bodega y bases del mapa), corrida completa de G y G con incertidumbre (cosechadora llena sin acceso para carros) |
+| `test_hileras.py` | Hileras: cabeceras, pasadas, orden snake, Dubins, A* con rumbo, R14 y descarga en marcha |
 | `test_exportar_unity.py` | Exportación de traces para Unity |
 | `test_aprendizaje.py` | Despacho aprendido (M1): estado, Q-learning contra SARSA, cliff, respaldo del umbral, tablas y reproducibilidad |
 
@@ -302,7 +334,7 @@ GitHub Actions (`.github/workflows/ci.yml`) corre `pytest` con Python 3.12 en ca
 ## Estructura del repositorio
 
 ```
-config/                  escenarios A–G; experimentos en config/experimentos/; mapas reales en config/mapas/ (KML, JSON y DEM);
+config/                  escenarios A–G (G también con hileras, en marcha e incertidumbre); experimentos en config/experimentos/; mapas reales en config/mapas/ (KML, JSON y DEM);
                          tablas Q entrenadas en config/aprendizaje/
 src/harvest_sim/
 ├── config.py            carga y validación de la configuración
@@ -316,12 +348,12 @@ src/harvest_sim/
 ├── cli.py               python -m harvest_sim.cli
 ├── servidor.py          API FastAPI para Unity (scripts/servidor.sh)
 ├── aprendizaje.py       despacho aprendido (M1): Q-learning y SARSA tabulares
-├── mapa/                KML a mapa: kml.py, pasadas.py, convertir.py y relieve.py (DEM)
-├── datos/               formato del log (2.1–2.3), métricas, campo, validador, tablas y experimentos
+├── mapa/                KML a mapa (kml.py, pasadas.py, convertir.py), relieve (relieve.py) e hileras (cobertura.py, dubins.py)
+├── datos/               formato del log (2.1–2.4), métricas, campo, validador, tablas y experimentos
 └── telemetria.py        acceso de compatibilidad a datos/
 viz/                     viewer.py (visor 2D), plots.py (gráficas), dashboard.py (dashboard HTML)
 tools/                   validar_trace.py, correr_experimento.py, verificar_terreno.py, kml_a_mapa.py, entrenar_despacho.py,
-                         exportar_traces_unity.py, generar_trace_ejemplo.py, traces_ejemplo_22.py, traces_ejemplo_23.py
+                         exportar_traces_unity.py, generar_regresion_g.py, generar_trace_ejemplo.py, traces_ejemplo_22.py, traces_ejemplo_23.py
 scripts/                 correr_todos.sh, verificar_instalacion.sh, servidor.sh
 tests/                   pruebas; tests/fixtures/ con los logs de ejemplo (2.1, 2.2 y 2.3)
 docs/                    documentación (ver abajo)
@@ -341,7 +373,7 @@ runs/                    salidas de las corridas (no se versionan)
 | [`docs/resultados_terreno.md`](docs/resultados_terreno.md) | Resultados del campo real (escenario G): estrategias, factor de pendiente, R13 y compactación del suelo |
 | [`docs/especificacion_terreno.md`](docs/especificacion_terreno.md) | Terreno real: KML a mapa, trace 2.3, reglas R12 y R13, relieve, zonas, escenario G y Unity |
 | [`docs/especificacion_mejoras.md`](docs/especificacion_mejoras.md), [`docs/resultados_mejoras.md`](docs/resultados_mejoras.md) | Mejoras M1–M12: formulación y resultados |
-| [`docs/plan_terreno.md`](docs/plan_terreno.md) | Plan del terreno real (P0–P7) y mejoras siguientes (M1–M12), con su estado |
+| [`docs/plan_terreno.md`](docs/plan_terreno.md) | Hoja de ruta: terreno real (P0–P7), hileras (H0–H8), cierre (K1–K5) y mejoras (M1–M12), con su estado |
 | [`docs/resultados_entrega2.md`](docs/resultados_entrega2.md) | Resultados de la segunda entrega: estrategias, incertidumbre, umbral, capacidad del carro, costo J, respuestas a la retro y limitaciones |
 | [`docs/especificacion_segunda_entrega.md`](docs/especificacion_segunda_entrega.md) | Qué agrega la segunda entrega: varios agentes, obstáculos, subasta, despacho anticipado, aleatoriedad, combustible, costo J, trace 2.2 y servidor |
 | [`docs/especificacion_primera_entrega.md`](docs/especificacion_primera_entrega.md) | Qué hace el sistema: mundo, reglas, agentes, mensajes, formato del log, métricas, pruebas y contrato entre módulos |
