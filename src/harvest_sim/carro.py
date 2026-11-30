@@ -1025,8 +1025,15 @@ class Carro:
         prohibidas = (self._bloqueadas(mundo) | self._obstaculos(mundo) | {mundo.bodega}
                       | mundo.ocupadas(self.agent_id))
 
+        # G realista: la cita no puede estar en el paso del traslado de la cosechadora. Con k ticks por celda ella llega
+        # después de lo que estima la cita y el carro, estacionado en su camino, la encerraba (los dos esperando: ella
+        # a pasar, él a que se llenara; seeds 7-9 de G real con descarga en marcha). Sin `real` no cambia (regresión
+        # de G en marcha); el defecto ahí es latente y no apareció en sus 80 corridas verificadas.
+        paso = self._paso_de(mundo, cosechadora) if getattr(mundo.config, "real", None) is not None else set()
+
         def lado_libre(celda: Celda) -> bool:
-            return 0 <= celda[0] < mundo.ancho and 0 <= celda[1] < mundo.alto and celda not in prohibidas
+            return (0 <= celda[0] < mundo.ancho and 0 <= celda[1] < mundo.alto and celda not in prohibidas
+                    and celda not in paso)
 
         if pasada is not None and self.posicion in ((hx, hy - 1), (hx, hy + 1)):
             # a su altura: recibe en marcha (la cosechadora transfiere al empezar su siguiente paso)

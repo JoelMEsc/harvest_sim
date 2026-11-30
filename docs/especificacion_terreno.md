@@ -258,3 +258,22 @@ Con `politica.movimiento = "hileras"` el trace es **2.4**. Agrega a 2.3:
 - **Métricas** (con mapa): `entradas_de_lado` (cuenta solo fuera de la cabecera), `pasos_sobre_cultivo`, `vueltas_instantaneas` y `eficiencia_campo`. Con hileras las tres primeras son 0 en G.
 - **Visor 2D:** muestra la cabecera en pie con otro color.
 - **Unity:** lee 2.4 desde H7.
+
+## 15. Trace 2.5: G realista (máquinas reales y tiempo real)
+
+Plan: `docs/planes/plan_g_realista.md`; resultados: `docs/resultados_g_real.md`. Solo agrega campos a la 2.4 y se escribe cuando el escenario trae la sección `real` (`config/escenario_g_real.json`); A–G no cambian.
+
+| Campo | Significado |
+|---|---|
+| `mundo.segundos_por_tick` | Duración de un tick en segundos (1.44 en G realista); obligatorio en 2.5 |
+| `mundo.unidad_grano` | `"kg"`: cargas, capacidades, tasas y rendimiento en kg; obligatorio en 2.5 |
+| `config.real` | La sección resuelta: ticks por celda por máquina y estado, litros por hora, tanques, rendimiento, las fichas con el origen de cada dato y las fuentes citadas |
+
+**Reglas:**
+- **Movimiento:** cada máquina tarda k ticks en cruzar una celda según su estado (`config.real.ticks_por_celda`): cosechadora 5 cosechando, 3 en traslado y 6 en la vuelta; carro 2 vacío y 3 cargado.
+- **R15:** ningún agente cambia de celda antes de pasar el menor k de su tipo. Se revisa desde el trace con `tools/verificar_terreno.py`.
+- **`real` exige `politica.movimiento = "hileras"`.**
+
+**Métricas** (solo en 2.5): `tiempo_completacion_h`, `tiempo_ocioso_total_h`, `toneladas_entregadas`, `hectareas`, `ha_por_hora`, `ha_por_hora_por_cosechadora`, `litros_por_ha` y `litros_por_tonelada`. `eficiencia_campo` se multiplica por k de cosecha.
+
+**Unity** interpola el cruce de cada celda durante sus k ticks (`CellSpans`) y muestra el reloj real y las cargas en toneladas.

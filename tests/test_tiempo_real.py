@@ -264,3 +264,18 @@ def test_factores_de_sensibilidad():
     assert r["fichas"]["carro"]["origen"]["velocidad_vacio"]["factor"] == pytest.approx(2 / 3)
     with pytest.raises(ValueError, match="campo 'color'"):
         resolver_real(dict(REAL, factores={"carro": {"color": 2}}), 12.0)
+
+
+def test_g_real_en_marcha_no_encierra_a_la_cosechadora_que_se_traslada():
+    """Seed 7 de G real con descarga en marcha: la cita del carro quedaba en el paso del traslado de la cosechadora
+    y los dos se esperaban para siempre (max_ticks). La cita ya no puede estar en ese paso."""
+    import logging
+    from harvest_sim.datos.experimentos import aplicar_estrategia, simulador_real
+    logging.disable(logging.WARNING)
+    base = json.loads((RAIZ / "config" / "escenario_g_real.json").read_text(encoding="utf-8"))
+    config = aplicar_estrategia(base, "anticipada_plus")
+    config["seed"] = 7
+    config["politica"]["descarga_en_marcha"] = True
+    trace = simulador_real(config)
+    logging.disable(logging.NOTSET)
+    assert trace["metricas"]["porcentaje_entregado"] == 100.0
