@@ -277,6 +277,44 @@ class Mundo:
         """Con mapa: los lotes (o partes de lote) de cada cosechadora, en el orden en que los recorre."""
         return {a: [n for n, _ in unidades] for a, unidades in self._zonas.items()}
 
+    @staticmethod
+    def _bandas(nombre: str, celdas: set[Celda], b: int) -> list[tuple[str, set[Celda]]]:
+        """Parte un lote en b bandas de filas contiguas con el mismo número de celdas (±1 fila)."""
+        if b <= 1:
+            return [(nombre, celdas)]
+        filas = sorted({y for _, y in celdas})
+        por_fila = {y: {c for c in celdas if c[1] == y} for y in filas}
+        bandas, actual, objetivo, acumulado = [], set(), len(celdas) / b, 0
+        for y in filas:
+            if actual and acumulado + len(por_fila[y]) / 2 > objetivo * (len(bandas) + 1) and len(bandas) < b - 1:
+                bandas.append(actual)
+                actual = set()
+            actual |= por_fila[y]
+            acumulado += len(por_fila[y])
+        bandas.append(actual)
+        return [(f"{nombre}/{i + 1}", banda) for i, banda in enumerate(bandas) if banda]
+
+    def _unidades_balanceadas(self, lotes: list[tuple[str, set[Celda]]], m: int) -> list[tuple[str, set[Celda]]]:
+        """G realista (plan de costos y flota, D2): bandas por lote para que ninguna cosechadora lleve más de
+        1.15 × la carga media. Empieza con cada lote entero y, mientras falten unidades o la mayor carga se pase,
+        parte en una banda más el lote cuyas bandas son más grandes. Con 2 cosechadoras en El Pueblito no parte
+        nada (919 y 853 celdas); con 3 en un rectángulo, 3 bandas iguales."""
+        cortes = {nombre: 1 for nombre, _ in lotes}
+        celdas_de = dict(lotes)
+        media = sum(len(c) for c in celdas_de.values()) / m
+        for _ in range(4 * m + len(lotes)):
+            unidades = [u for nombre, c in lotes for u in self._bandas(nombre, c, cortes[nombre])]
+            cargas = [0] * m
+            for _, c in sorted(unidades, key=lambda u: (-len(u[1]), u[0])):
+                cargas[cargas.index(min(cargas))] += len(c)
+            if len(unidades) >= m and max(cargas) <= 1.15 * media:
+                return unidades
+            nombre = max(cortes, key=lambda n: (len(celdas_de[n]) / cortes[n], n))
+            if cortes[nombre] >= len({y for _, y in celdas_de[nombre]}):
+                return unidades  # ya no se puede partir más (una fila por banda)
+            cortes[nombre] += 1
+        return unidades
+
     def _calcular_zonas(self) -> dict[str, list[tuple[str, list[Celda]]]]:
         """Reparte los lotes completos entre las cosechadoras (el más grande a la que lleva menos celdas). Si
         hay más cosechadoras que lotes, parte el más grande en bandas de filas. Cada unidad se recorre en
@@ -284,6 +322,8 @@ class Mundo:
         m = self.config.num_cosechadoras
         unidades = [(n, {tuple(c) for c in cs} & self._celdas_campo) for n, cs in self.mapa["lotes"].items()]
         unidades = [u for u in unidades if u[1]]
+        if getattr(self.config, "real", None) is not None:
+            unidades = self._unidades_balanceadas(unidades, m)
         while len(unidades) < m:
             nombre, celdas = max(unidades, key=lambda u: (len(u[1]), u[0]))
             unidades.remove((nombre, celdas))
