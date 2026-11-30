@@ -100,6 +100,8 @@ def ejecutar(config: Config, despachador=None) -> dict:
             posicion_anterior = agente.posicion
 
             agente.paso(tick, mundo, buzon)
+            if agente.posicion != posicion_anterior:
+                agente._llegada_tick = tick  # G realista (R2): desde cuándo está en su celda
 
             if agente.estado != estado_anterior:
                 registrador.info(

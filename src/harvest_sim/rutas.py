@@ -403,6 +403,8 @@ def astar_rumbo_tiempo(
     giro180: int = 4,
     horizonte: int = HORIZONTE,
     permanencia: int | None = None,
+    ticks_por_paso: int = 1,
+    ya_esperado: int = 0,
 ) -> list[PasoEnTiempo] | None:
     """Ruta en espacio-tiempo con rumbo, para máquinas con radio de giro (A* sobre (celda, rumbo, tick)).
 
@@ -416,6 +418,10 @@ def astar_rumbo_tiempo(
     libre) y no se intercambia con nadie, igual que `bfs_tiempo`. Después del horizonte el tiempo deja de
     importar y sigue como Dijkstra sobre (celda, rumbo). Heurística: distancia Manhattan (admisible: cada
     celda cuesta al menos un tick). Determinista: desempata por (f, t, orden N, E, S, O).
+
+    G realista (R2): con `ticks_por_paso` = k > 1 avanzar a una celda vecina dura k ticks (k − 1 en su celda y
+    el último ya en la vecina); girar 90° dura giro90 + k. El primer avance desde el origen descuenta los
+    `ya_esperado` ticks que la máquina ya lleva en su celda (mínimo 1). Con k = 1 es el A* de siempre.
 
     Devuelve [(celda, t), ...] un elemento por tick, sin el origen y con el destino (las esperas y los giros
     aparecen como la misma celda repetida); [] si origen == destino; None si no hay ruta."""
@@ -437,7 +443,9 @@ def astar_rumbo_tiempo(
         return not any((celda, t) in reservas for t in range(desde, min(hasta, limite) + 1))
 
     def h(celda: Celda) -> int:
-        return abs(celda[0] - destino[0]) + abs(celda[1] - destino[1])
+        # admisible: cada avance cuesta al menos k ticks, salvo el primero (al menos 1); con k = 1, Manhattan
+        d = abs(celda[0] - destino[0]) + abs(celda[1] - destino[1])
+        return max(0, ticks_por_paso * d - (ticks_por_paso - 1))
 
     def clave(celda: Celda, r: str, t: int):
         return (celda, r, t) if t <= limite else (celda, r, None)
@@ -451,6 +459,8 @@ def astar_rumbo_tiempo(
     while cola:
         _, t, _, celda, r = heapq.heappop(cola)
         estado = clave(celda, r, t)
+        # ticks de un avance desde este estado (k, o menos si es el origen y ya llevaba tiempo en su celda)
+        paso = max(1, ticks_por_paso - ya_esperado) if (celda, r, t) == inicio else ticks_por_paso
         acciones: list[tuple[Celda, str, int]] = []  # (celda destino, rumbo nuevo, ticks)
         if t + 1 <= limite:
             acciones.append((celda, r, 1))  # esperar
@@ -460,9 +470,9 @@ def astar_rumbo_tiempo(
             if not (0 <= vecino[0] < ancho and 0 <= vecino[1] < alto) or vecino in bloqueadas:
                 continue
             if nuevo == r:
-                acciones.append((vecino, nuevo, 1))
+                acciones.append((vecino, nuevo, paso))
             elif nuevo != _OPUESTO[r]:
-                acciones.append((vecino, nuevo, giro90 + 1))
+                acciones.append((vecino, nuevo, giro90 + paso))
         acciones.append((celda, _OPUESTO[r], giro180))  # vuelta en K
         for siguiente, nuevo, dur in acciones:
             t_sig = t + dur
