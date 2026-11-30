@@ -16,7 +16,8 @@
 | P6 | Unity: trace 2.3, forma real y relieve | Hecho (harvest-simu-visualization PR #5, EditMode 55/55) |
 | P7 | Pruebas, experimentos y documentación | Hecho (`docs/resultados_terreno.md`) |
 | M1 | Q-learning y SARSA para el despacho | Hecho (`docs/resultados_mejoras.md`): SARSA −37 % de ocio en G; en Unity con placa y tarjeta por decisión (harvest-simu-visualization PR #6) |
-| H0–H8 | **Hileras y rutas de la industria** (antes de M2): cabeceras, pasadas paralelas a las hileras, orden snake/boustrophedon, vueltas Dubins con radio de giro, A* con rumbo en lugar de BFS, descarga en marcha y Unity sobre la trayectoria (referencia: Fields2Cover y AgOpenGPS). Bandera `politica.movimiento` | En curso. H0 hecho (PR #34): línea base de G, 102 entradas de lado, 23 pasos sobre cultivo y 12 vueltas de 180° en un tick. H1–H3 hechos (PR #35): con `hileras`, 0 entradas de lado fuera de la cabecera y 0 pasos sobre cultivo. H4 hecho (PR #36): A* con rumbo, 0 vueltas instantáneas. H5 hecho (PR #37): trace 2.4. H7 hecho (harvest-simu-visualization PR #7): Unity sigue la curva de cada vuelta. H8: `docs/resultados_hileras.md`; la cosecha tarda 29–35 % más, pero sin cortar hileras, sin pisar cultivo y sin vueltas de radio 0. M1 reentrenado con hileras: SARSA −13.6 % de ocio contra el umbral fijo. H6 hecho: descarga en marcha, ocio −19 a −21 % con umbral fijo. **Plan de hileras completo** |
+| H0–H8 | Hileras y rutas de la industria: cabeceras, pasadas paralelas, vueltas Dubins, A* con rumbo, trace 2.4, descarga en marcha (H6) y Unity sobre la trayectoria. Bandera `politica.movimiento` | Hecho (PR #34–#40; Unity #7, #8 y #10). Plan: `docs/planes/plan_hileras_y_rutas.md`; resultados: `docs/resultados_hileras.md` |
+| K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (`tests/test_regresion_g.py`; traces de G en Unity regenerados); K2–K5 pendientes |
 | M2–M12 | Mejoras siguientes, en orden | Pendiente |
 
 ## Objetivo y criterios de aceptación
@@ -28,11 +29,11 @@ Simular y ver la cosecha del **cultivo real de El Pueblito** con su forma, sus c
 | C1 | Los 3 lotes, la arboleda y los caminos del KML se simulan en una cuadrícula a escala (metros), orientada con los surcos | Escenario G: el área cosechable simulada coincide con el área del KML con un error menor al 5 % (efecto de borde de las celdas) |
 | C2 | Ninguna máquina entra a celdas fuera de campo ni a obstáculos; las máquinas cruzan entre lotes solo por caminos o por campo | Pruebas de integración en G (R10 y la regla nueva R12) |
 | C2b | Los caminos del KML quedan conectados aunque estén trazados en segmentos, y la red completa llega a la bodega y a cada lote | Prueba de P2: después de soldar, la red de caminos es una sola componente conexa; cada unión queda en el reporte |
-| C2c | Los carros y el camión **nunca pisan cultivo en pie**: solo andan por caminos y por campo ya cosechado (rastrojo) | Prueba de integración en G (regla nueva R13): en ningún tick un carro o camión ocupa una celda de campo que todavía no aparece en `CELDA_COSECHADA` |
+| C2c | Los carros **nunca pisan cultivo en pie** (harvest_sim no tiene camión: el carro lleva el grano a la bodega): solo andan por caminos y por campo ya cosechado (rastrojo) | Prueba de integración en G (regla nueva R13): en ningún tick un carro o camión ocupa una celda de campo que todavía no aparece en `CELDA_COSECHADA` |
 | C3 | El relieve real (DEM Copernicus GLO-30) está en el trace y en Unity | `mundo.altura_m` en el trace; terreno de Unity con la misma altura en cada celda (±0.5 m) |
 | C4 | La pendiente afecta el consumo, documentado y desactivado por defecto | Con el factor en 0, A–F siguen dando las métricas de v0.1 (`test_regresion`); con el factor activo, G consume más subiendo que bajando |
 | C5 | Unity dibuja la forma real con bordes suaves, desde el trace y sin calcular nada | Las mallas de lotes, caminos y arboleda salen de `mundo.geo`; los scripts que calculan pasadas no se usan para la lógica |
-| C6 | Nada se rompe | 650 pruebas más las nuevas; A–F igual; Unity EditMode y PlayMode en verde |
+| C6 | Nada se rompe | 650 pruebas más las nuevas; A–F igual; Unity EditMode y PlayMode en verde. **Revisión del 30 nov 2026:** 786 pruebas y EditMode 84/84 en verde; PlayMode nunca se ha corrido (K4) |
 
 ## Pasos en orden
 
@@ -135,6 +136,18 @@ P0 ──► P1 ──► P6 (Unity puede empezar con el ejemplo 2.3)
   └──────────► P4 ──┘
 ```
 
+## Cierre antes de M2
+
+Pendientes que quedaron a medias (`docs/estado_y_pendientes.md` §4.1) y hallazgos de la revisión del 30 de noviembre de 2026. Van antes de M2 porque protegen a G, que es el caso principal de todas las mejoras.
+
+| # | Qué | Por qué | Listo cuando |
+|---|---|---|---|
+| K1 ⚡ | Regresión de G: congelar ticks, ocio total y checksum del último tick de `escenario_g`, `escenario_g_hileras` y `escenario_g_en_marcha` (seed 0, `anticipada_plus`) en `tests/test_regresion.py`; regenerar `terreno/escenario_g__anticipada_plus__seed0.json` en Unity | `test_regresion` solo congela A, B y C; el trace de G que tiene Unity (25 nov) ya no coincide con el código desde el tick 641 sin que ninguna prueba lo detectara | La prueba falla si cambia una sola corrida de G; el trace de Unity es idéntico al que genera el código actual. Costo: 3 corridas de G más en el CI (~25–60 s cada una); medirlo y, si pesa, reutilizar las corridas de `test_terreno_integracion.py` |
+| K2 | Reentrenar M1 en `escenario_g_en_marcha` (Q-learning y SARSA) y repetir `hileras_g_en_marcha.json` | Las tablas aprendieron con la transferencia detenida; con descarga en marcha SARSA baja el ocio −9 % pero termina 10 % más tarde | Comparación pareada con las tablas nuevas en `docs/resultados_mejoras.md` |
+| K3 ⚡ | `escenario_g_incertidumbre` (rendimiento variable y retraso de mensajes) y experimentos de G | Hoy las 20 seeds de G dan lo mismo e IC = 0; **M3 lo necesita** | Las 20 seeds difieren; los IC de G no son 0; resultados documentados |
+| K4 | Unity: correr PlayMode (13 pruebas) y revisar la panorámica negra de la captura en batch | C6 pide PlayMode en verde y nunca se ha corrido | PlayMode en verde (o fallas registradas como pendientes) |
+| K5 | `development` → `main`, con el README (número de pruebas) y `docs/autoevaluacion.md` al día; README de Unity con versiones 2.3 y 2.4 (pedir permiso al equipo) | `main` está en la segunda entrega (46 commits atrás) | Va **al final de todo**, antes de la entrega; `main` = `development` con CI verde |
+
 ## Mejoras (van DESPUÉS del terreno y los caminos)
 
 > **Regla de orden:** ninguna mejora empieza antes de que P7 esté terminado. P0–P7 ya es la mejora «Terreno realista». Todas las demás usan el escenario G (El Pueblito) como caso principal, porque es el único con datos reales.
@@ -174,13 +187,21 @@ Estas son las mejoras, en el orden en que se implementan:
   - los pagos de la matriz salen de corridas de la simulación;
   - los equilibrios se calculan con `nashpy`;
   - se compara el equilibrio con el óptimo social (precio de la anarquía).
-- **Listo cuando:** la matriz, los equilibrios y su explicación están en los resultados.
+- **Depende de:** nada (G ya tiene 2 carros). Agregar `nashpy` a `requirements.txt`.
+- **Listo cuando:**
+  - matriz 2 × 2 con pagos sacados de corridas de G (20 seeds, con IC);
+  - equilibrios puros y mixtos calculados con `nashpy` y comprobados a mano en una prueba;
+  - precio de la anarquía contra el óptimo social;
+  - la estrategia nueva queda desactivada por defecto (regresión, incluida K1, sin cambios);
+  - explicación en `docs/resultados_mejoras.md` y en `docs/temas_del_curso.md` §8.
+- **Antes de empezar:** escribir su plan detallado en `docs/planes/`.
 
 ### M3. Fallas de comunicación visibles
 
 - **Qué:** que se vean los mensajes retrasados, perdidos o rechazados.
 - **Cómo:**
-  - si la simulación pierde mensajes, debe agregarse un evento `MENSAJE_PERDIDO` en el trace (opcional en 2.3);
+  - **depende de K3** (G con incertidumbre) y de que el `Buzon` pueda perder mensajes, cosa que hoy no hace (`mensajes.py` solo los retrasa);
+  - evento `MENSAJE_PERDIDO` en la siguiente versión del trace (solo agrega campos a la 2.4), junto con el validador y el `TraceLoader` de Unity;
   - Unity dibuja la línea del mensaje en rojo o punteada y un ícono sobre el agente;
   - el HUD pone marcas en la línea de tiempo;
   - el dashboard cuenta las fallas por tipo.
@@ -262,9 +283,11 @@ Estas son las mejoras, en el orden en que se implementan:
   - se conserva la versión en Python y una prueba exige que las dos den el mismo resultado.
 - **Listo cuando:** G corre al menos 3 veces más rápido, con la medición antes y después en los resultados.
 
-**Si falta tiempo**, el orden de prioridad es: M1 → M2 → M8 → M3 → M4 → M7 → M5 → M6 → M9 → M10 → M11 → M12. M1 y M2 son lo que más pide la materia.
+**Si falta tiempo**, el orden de prioridad es (M1 ya está hecho): K1 → M2 → M8 → M3 → M4 → M7 → M5 → M6 → M9 → M10 → M11 → M12. M1 y M2 son lo que más pide la materia.
 
 ## Riesgos
+
+> R1–R9 son del terreno (P0–P7) y quedaron resueltos al implementarlo; cómo, en las «decisiones finas» de `docs/planes/bitacora.md`. Los riesgos de cada mejora van en su plan detallado.
 
 | # | Riesgo | Mitigación |
 |---|---|---|
@@ -280,6 +303,8 @@ Estas son las mejoras, en el orden en que se implementan:
 | R9 | Recalcular lo transitable cada tick hace más lenta la simulación | Las celdas bloqueadas por R13 solo disminuyen (cada cosecha libera una), así que el mundo mantiene el conjunto de forma incremental y no lo recalcula desde cero |
 
 ## Preguntas para el equipo
+
+> Resueltas: (1) 12 m; (2) bodega y bases en un patio de servicio junto al camino (decisión fina 4 de la bitácora); (3) G se agrega y A–F se conservan; (4) solo las mallas en Unity, la lógica en Python (P0).
 
 1. **¿Ancho de celda de 12 m o de 9 m?** 12 m es lo que ya usa la vista y lo que rinde mejor; 9 m equivale a un cabezal de 12 hileras, más común en predios del tamaño de El Pueblito. Recomendación: 12 m ahora y 9 m como experimento si el tiempo de corrida lo permite.
 2. **¿Dónde están la bodega y las bases en El Pueblito?** Recomendación: agregarlas como puntos al KML.
