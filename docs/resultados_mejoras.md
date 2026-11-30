@@ -129,9 +129,38 @@ Con el movimiento por hileras (`docs/resultados_hileras.md`) la cosechadora abre
 - **Q-learning ahora sí mejora** (en G por celdas no convergía en 60 episodios). No se midió por qué; puede ser la otra dinámica del movimiento o simple variación entre entrenamientos.
 - **Ninguna estrategia aprendida pisa cultivo ni da vueltas de radio 0:** las reglas de hileras (R14, A* con rumbo) se cumplen sin importar quién decide el despacho.
 
+### Con descarga en marcha (K2, reentrenado en `escenario_g_en_marcha`)
+
+Las tablas de `escenario_g_hileras` aprendieron con la transferencia detenida. Con descarga en marcha, SARSA bajaba el ocio, pero terminaba 10 % más tarde (`hileras_g_en_marcha`). Por eso se reentrenaron en `escenario_g_en_marcha`, con los mismos parámetros (60 episodios, ε = 0.2, seeds 1000 y siguientes; ~15 min por algoritmo).
+
+**Sin incertidumbre** (`m1_despacho_en_marcha.json`; G es determinista, así que las 20 seeds son la misma corrida y el IC es 0):
+
+| Estrategia | Ocio total | Completación (ticks) |
+|---|---|---|
+| anticipada | 380 | 1939 |
+| anticipada_plus | 340 | 1897 |
+| sarsa con las tablas de hileras (antes) | 368 | 2056 |
+| qlearning reentrenado | 344 (−9.5 %) | 1847 (−4.7 %) |
+| **sarsa reentrenado** | **160 (−57.9 %)** | **1827 (−5.8 %)** |
+
+**Con incertidumbre** (`m1_despacho_en_marcha_incertidumbre.json`: las mismas tablas evaluadas con la incertidumbre moderada de D, 20 seeds, IC 95 % pareado contra `anticipada`):
+
+| Estrategia | Ocio total | Completación (ticks) |
+|---|---|---|
+| anticipada | 693 | 2183 |
+| anticipada_plus | 680 (−1.8 %, no concluyente) | 2173 (no concluyente) |
+| qlearning | 626 (−9.7 % ± 9.1 %) | 2133 (no concluyente) |
+| **sarsa** | **510 (−26.4 % ± 7.6 %)** | **2044 (−6.4 % ± 2.0 %)** |
+
+![M1 con descarga en marcha e incertidumbre](figuras/m1_en_marcha_incertidumbre.png)
+
+- **Reentrenar corrige el problema:** SARSA ya no termina más tarde con la descarga en marcha. Es la combinación más rápida medida en G con hileras (1827 ticks).
+- **El −58 % sin incertidumbre exagera la mejora.** Se entrenó y se evaluó en el mismo ambiente determinista, que es justo la advertencia de la retro: el aprendizaje entrenado con el propio simulador aprende sus supuestos. Con incertidumbre, que la tabla nunca vio, la mejora real de SARSA es −26 % de ocio y −6 % de tiempo; sigue siendo significativa y sigue ganándole a la regla simple.
+- **Las corridas aprendidas cumplen todas las reglas:** sin colisiones ni bloqueos, R12 y R13 en 0 y 100 % entregado.
+
 ### Limitaciones
 
 - **Una tabla por escenario:** no se probó si la de G sirve en otro campo real.
 - **Pocos episodios en G:** con 60, Q-learning no convergió. Más episodios cuestan unos 21 min cada 60.
-- **G es determinista:** las comparaciones en G tienen IC 0. Falta G con incertidumbre.
+- **G es determinista:** las comparaciones en G sin incertidumbre tienen IC 0. Con descarga en marcha ya se evaluó con incertidumbre (arriba). En G por celdas falta: las tablas se buscan por el nombre del escenario y `escenario_g_incertidumbre` no tiene tablas propias.
 - **La recompensa solo mira el ocio de la cosechadora que decide**, no el del sistema. Pedir temprano usa más combustible (+4.9 % en G con SARSA), porque el carro sale antes y espera más. Ese costo está en J pero no en la recompensa.

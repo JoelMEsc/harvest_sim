@@ -1,0 +1,9 @@
+{
+  "nombre": "m1_despacho_en_marcha",
+  "descripcion": "K2: M1 con descarga en marcha (H6). G con hileras y descarga en marcha × {subasta, anticipada, qlearning, sarsa} × 20 seeds; las tablas se reentrenaron en escenario_g_en_marcha (seeds 1000+, 60 episodios, epsilon 0.2). Comparación pareada contra anticipada. Antes (hileras_g_en_marcha) se usaban las tablas de escenario_g_hileras, entrenadas con la transferencia detenida.",
+  "escenarios": ["config/escenario_g_en_marcha.json"],
+  "estrategias": ["subasta", "anticipada", "qlearning", "sarsa"],
+  "referencia": "anticipada",
+  "seeds": {"desde": 0, "cantidad": 20},
+  "metrica": "tiempo_ocioso_total"
+}
