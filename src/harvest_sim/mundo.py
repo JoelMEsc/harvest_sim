@@ -135,6 +135,14 @@ class Mundo:
             if identificador != excepto
         }
 
+    def ticks_por_celda(self, agent_id: str, modo: str) -> int:
+        """G realista (R1): ticks que tarda el agente en cruzar una celda en `modo` (cosechadora: cosecha,
+        traslado o vuelta; carro: vacio o cargado). Sin `config.real`, 1: el movimiento de siempre."""
+        real = getattr(self.config, "real", None)
+        if real is None:
+            return 1
+        return real["ticks_por_celda"][self._tipo(agent_id)][modo]
+
     def bloqueadas_fijas(self, agent_id: str) -> set[Celda]:
         """Obstáculos (R10) y fuera de campo (R12) para todos; además, la bodega para las cosechadoras (R9)."""
         fijas = set(self._fijas_todos)

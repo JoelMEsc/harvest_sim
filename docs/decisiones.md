@@ -389,3 +389,19 @@ Formato por entrada:
   - Varias celdas por tick rompen «un paso por tick», la detección de intercambios y las reservas.
   - La S7 700 ya tiene fuentes citadas (la mediana queda como variante de sensibilidad).
   - El camión y el acopio no hacen falta para lo que el proyecto quiere responder.
+
+## 2026-11-30 — G realista R0–R1: fichas con origen, sección `real` y ticks por celda
+- **Estado:** DECIDIDO (plan `docs/planes/plan_g_realista.md`).
+- **Decisión:**
+  1. **Fichas** en `config/maquinas/` (S7 700, Kinze 1121 con 8R 410 y el maíz de El Pueblito) y fuentes en `config/fuentes.json`.
+     - Cada dato lleva exactamente uno de `fuente` o `supuesto`.
+     - `fichas.cargar_ficha` rechaza un dato sin origen, una fuente que no existe, un campo desconocido o una unidad de otra dimensión.
+     - Las conversiones están en `unidades.py`, sin dependencias.
+  2. **Fuentes no verificables hoy.** Solo el DLG del 8R 410 se pudo reabrir (potencia, tanque, radio de giro y consumos medidos). Deere, Kinze y el USDA responden 403 o se arman con JavaScript. Esas fuentes quedan con `verificada: false` y una nota, en lugar de presentarlas como comprobadas. El rendimiento de 4.5 t/ha queda como supuesto porque el dato municipal del SIAP no se pudo descargar.
+  3. **Sección `real` del escenario.** Con ella, las capacidades, las tasas, el grano por celda, `max_ticks` y `maquinas` salen de las fichas, y repetirlos en el escenario es un error (una sola fuente). Sin `real` todo sigue igual: un tick por celda para todos, y el trace no lleva la clave.
+  4. **`ticks_por_celda`:** el k ≥ 1 cuya velocidad resultante se acerca más a la real; en empate, el más lento.
+     - Ejemplo: 12 km/h cae en 2.5 ticks y queda en 3 (10 km/h, error de 2 km/h), no en 2 (15 km/h, error de 3).
+     - Un `round` simple daba 2 por el redondeo al par.
+  5. **Con `real` no se exige que la tolva sea múltiplo del grano de una celda:** 7 641 kg no es múltiplo de 65 kg. Una tolva real no se llena exacta, y la cosechadora ya se considera llena cuando la siguiente celda no cabe, como con rendimiento variable.
+- **Alternativa considerada:** usar `pint` para las unidades; presentar todas las fuentes como verificadas; permitir los valores en el escenario y en las fichas a la vez.
+- **Por qué se descartó:** son unas 15 unidades, y no justifican una dependencia nueva; las fuentes sin verificar no pueden presentarse como comprobadas; dos fuentes para el mismo dato se contradicen con el tiempo.

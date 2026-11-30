@@ -1,0 +1,38 @@
+{
+  "_nota": "Tabla de fuentes de las fichas de config/maquinas/ (plan G realista, R0). 'verificada' = se abrió la fuente y se leyó el valor el día de 'consultada'. Las no verificadas se citaron en el proyecto personal de Joel el 2026-11-24 y hoy no se pudieron reabrir (la nota dice por qué); se reverifican cuando se pueda.",
+  "dlg-8r410": {
+    "cita": "DLG, PowerMix Test Report, John Deere 8R 410 (hoja de datos)",
+    "url": "https://pruefberichte.dlg.org/filestorage/PowerMix_Datasheet_JohnDeere_8R410.pdf",
+    "consultada": "2026-11-30",
+    "verificada": true,
+    "nota": "Potencia nominal 302 kW; tanque 651 L de diésel; radio de giro 6310 mm; transporte pesado 160 kW a 398 g/kWh; transporte ligero a 40 km/h 26 kW a 751 g/kWh."
+  },
+  "deere-2024": {
+    "cita": "John Deere, comunicado «New S7 Series Combines», 2024-02-28",
+    "url": "https://www.deere.com/en/news/all-news/new-s7-series-combines",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "La página se arma con JavaScript y no se pudo leer sin navegador; valores tomados de la cita del 2026-11-24."
+  },
+  "distribuidores-s7": {
+    "cita": "Fichas de distribuidores John Deere del S7 700 (Koenig Equipment, Sloan Implement, J.L. D'Lague)",
+    "url": "https://www.koenigequipment.com/agricultural-solutions/john-deere/products/john-deere-s7-700-combine",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "El sitio responde 403 a clientes automáticos; valor tomado de la cita del 2026-11-24."
+  },
+  "kinze-my2026": {
+    "cita": "Kinze Manufacturing, ficha técnica del carro de grano 1121, MY2026",
+    "url": "https://www.kinze.com/grain-carts/",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "La página se arma con JavaScript; valores tomados de la cita del 2026-11-24."
+  },
+  "usda-bushel": {
+    "cita": "USDA, peso estándar del bushel de maíz desgranado: 56 lb",
+    "url": "https://www.ams.usda.gov/",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "El sitio responde 403 a clientes automáticos. Es el peso de prueba estándar de EE. UU. para maíz desgranado."
+  }
+}

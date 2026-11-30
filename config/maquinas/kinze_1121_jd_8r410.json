@@ -1,0 +1,16 @@
+{
+  "tipo": "carro",
+  "modelo": "Carro de grano Kinze 1121 jalado por un tractor John Deere 8R 410",
+  "capacidad": {"valor": "1100 bu", "fuente": "kinze-my2026"},
+  "descarga": {"valor": "550 bu/min", "fuente": "kinze-my2026"},
+  "tanque": {"valor": "651 L", "fuente": "dlg-8r410"},
+  "potencia": {"valor": "302 kW", "fuente": "dlg-8r410"},
+  "radio_giro": {"valor": "6.31 m", "fuente": "dlg-8r410"},
+  "velocidad_vacio": {"valor": "15 km/h", "supuesto": "Tractor con el carro vacío sobre rastrojo o camino de terracería"},
+  "velocidad_cargado": {"valor": "10 km/h", "supuesto": "Tractor con unas 28 t de grano sobre rastrojo"},
+  "potencia_cargado": {"valor": "160 kW", "fuente": "dlg-8r410"},
+  "consumo_especifico_cargado": {"valor": "398 g/kWh", "fuente": "dlg-8r410"},
+  "potencia_vacio": {"valor": "26 kW", "fuente": "dlg-8r410"},
+  "consumo_especifico_vacio": {"valor": "751 g/kWh", "fuente": "dlg-8r410"},
+  "consumo_ralenti": {"valor": "8 L/h", "supuesto": "Motor diésel grande a ralentí bajo (mismo supuesto que la cosechadora)"}
+}

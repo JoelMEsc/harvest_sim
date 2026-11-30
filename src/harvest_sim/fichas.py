@@ -1,0 +1,223 @@
+"""Fichas de máquinas y del cultivo con el origen de cada dato (plan G realista, R0).
+
+Cada campo de una ficha (`config/maquinas/*.json`) es `{"valor": "<número> <unidad>", "fuente": "<id>"}` o
+`{"valor": ..., "supuesto": "<por qué>"}`, nunca los dos ni ninguno. Las fuentes están en `config/fuentes.json`.
+El cargador rechaza un dato sin origen, una fuente que no existe, un campo desconocido o una unidad de otra
+dimensión, y devuelve los valores en SI.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import unidades as u
+
+RAIZ = Path(__file__).resolve().parents[2]
+FUENTES = RAIZ / "config" / "fuentes.json"
+
+# campo -> dimensión esperada, por tipo de ficha
+CAMPOS: dict[str, dict[str, tuple[int, ...]]] = {
+    "cosechadora": {
+        "tolva": u.VOLUMEN, "descarga": u.CAUDAL, "tanque": u.VOLUMEN, "potencia": u.POTENCIA,
+        "ancho_cabezal": u.LONGITUD, "radio_giro": u.LONGITUD,
+        "velocidad_cosecha": u.VELOCIDAD, "velocidad_traslado": u.VELOCIDAD, "velocidad_vuelta": u.VELOCIDAD,
+        "carga_motor_cosechando": u.ADIMENSIONAL, "carga_motor_traslado": u.ADIMENSIONAL,
+        "consumo_ralenti": u.CAUDAL,
+    },
+    "carro": {
+        "capacidad": u.VOLUMEN, "descarga": u.CAUDAL, "tanque": u.VOLUMEN, "potencia": u.POTENCIA,
+        "radio_giro": u.LONGITUD, "velocidad_vacio": u.VELOCIDAD, "velocidad_cargado": u.VELOCIDAD,
+        "potencia_cargado": u.POTENCIA, "consumo_especifico_cargado": u.MASA_POR_ENERGIA,
+        "potencia_vacio": u.POTENCIA, "consumo_especifico_vacio": u.MASA_POR_ENERGIA,
+        "consumo_ralenti": u.CAUDAL,
+    },
+    "cultivo": {
+        "peso_bushel": u.MASA, "volumen_bushel": u.VOLUMEN, "rendimiento": u.MASA_POR_AREA,
+        "cv_rendimiento": u.ADIMENSIONAL, "densidad_diesel": u.MASA_POR_VOLUMEN,
+    },
+}
+
+
+@dataclass(frozen=True)
+class Ficha:
+    """Valores en SI (`si`) y el origen de cada uno (`origen`: {campo: {"fuente": id} o {"supuesto": texto}})."""
+    tipo: str
+    modelo: str
+    si: dict[str, float]
+    origen: dict[str, dict[str, str]]
+    texto: dict[str, str]  # el valor tal como está en la ficha, para el trace y los reportes
+
+
+def cargar_fuentes(ruta: Path = FUENTES) -> dict[str, dict]:
+    datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    fuentes = {k: v for k, v in datos.items() if not k.startswith("_")}
+    for clave, f in fuentes.items():
+        faltan = {"cita", "url", "consultada", "verificada"} - set(f)
+        if faltan:
+            raise ValueError(f"fuente {clave!r}: faltan {sorted(faltan)}")
+    return fuentes
+
+
+def cargar_ficha(ruta: str | Path, fuentes: dict[str, dict] | None = None) -> Ficha:
+    """Carga y valida una ficha; falla con un mensaje claro si algún dato no tiene origen."""
+    ruta = Path(ruta)
+    if not ruta.is_absolute() and not ruta.exists():
+        ruta = RAIZ / "config" / ruta
+    fuentes = cargar_fuentes() if fuentes is None else fuentes
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    tipo = datos.get("tipo")
+    if tipo not in CAMPOS:
+        raise ValueError(f"{ruta.name}: tipo {tipo!r}; se esperaba uno de {sorted(CAMPOS)}")
+    esperados = CAMPOS[tipo]
+    campos = {k: v for k, v in datos.items() if k not in ("tipo", "modelo")}
+    desconocidos = set(campos) - set(esperados)
+    if desconocidos:
+        raise ValueError(f"{ruta.name}: campos desconocidos {sorted(desconocidos)}")
+    faltan = set(esperados) - set(campos)
+    if faltan:
+        raise ValueError(f"{ruta.name}: faltan {sorted(faltan)}")
+    si, origen, texto = {}, {}, {}
+    for campo, dato in campos.items():
+        if not isinstance(dato, dict) or "valor" not in dato:
+            raise ValueError(f"{ruta.name}: {campo} debe ser {{'valor', 'fuente' | 'supuesto'}}")
+        tiene = [k for k in ("fuente", "supuesto") if k in dato]
+        if len(tiene) != 1:
+            raise ValueError(f"{ruta.name}: {campo} necesita exactamente uno de 'fuente' o 'supuesto' (tiene {tiene})")
+        extra = set(dato) - {"valor", "fuente", "supuesto"}
+        if extra:
+            raise ValueError(f"{ruta.name}: {campo} tiene claves desconocidas {sorted(extra)}")
+        if "fuente" in dato and dato["fuente"] not in fuentes:
+            raise ValueError(f"{ruta.name}: {campo} cita la fuente {dato['fuente']!r}, que no está en config/fuentes.json")
+        if "supuesto" in dato and not str(dato["supuesto"]).strip():
+            raise ValueError(f"{ruta.name}: {campo} tiene un supuesto vacío")
+        if u.dimension(dato["valor"]) != esperados[campo]:
+            raise ValueError(f"{ruta.name}: {campo} = {dato['valor']!r} no tiene la dimensión esperada")
+        si[campo] = u.a_si(dato["valor"])
+        origen[campo] = {tiene[0]: dato[tiene[0]]}
+        texto[campo] = str(dato["valor"])
+    return Ficha(tipo=tipo, modelo=str(datos.get("modelo", ruta.stem)), si=si, origen=origen, texto=texto)
+
+
+@dataclass(frozen=True)
+class Flota:
+    """Lo que la simulación usa, ya derivado de las fichas: kg, s, m y m/s."""
+    tolva_kg: int
+    descarga_cosechadora_kg_s: float
+    capacidad_carro_kg: int
+    descarga_carro_kg_s: float
+    rendimiento_kg_m2: float
+    kg_por_litro: float  # densidad del grano
+    cosechadora: Ficha
+    carro: Ficha
+    cultivo: Ficha
+
+
+def flota(cosechadora: Ficha, carro: Ficha, cultivo: Ficha) -> Flota:
+    """Deriva capacidades y tasas de grano en kg: volumen × (peso del bushel / volumen del bushel)."""
+    densidad = cultivo.si["peso_bushel"] / cultivo.si["volumen_bushel"]  # kg/m³
+    return Flota(
+        tolva_kg=round(cosechadora.si["tolva"] * densidad),
+        descarga_cosechadora_kg_s=cosechadora.si["descarga"] * densidad,
+        capacidad_carro_kg=round(carro.si["capacidad"] * densidad),
+        descarga_carro_kg_s=carro.si["descarga"] * densidad,
+        rendimiento_kg_m2=cultivo.si["rendimiento"],
+        kg_por_litro=densidad / 1000,
+        cosechadora=cosechadora, carro=carro, cultivo=cultivo,
+    )
+
+
+def contrastes(f: Flota) -> dict[str, float]:
+    """Órdenes de magnitud que una flota real debe cumplir (pruebas de R0):
+    minutos para llenar la tolva, segundos para descargarla, tolvas que caben en el carro y ha/h teóricas."""
+    c = f.cosechadora.si
+    kg_por_s_cosechando = f.rendimiento_kg_m2 * c["ancho_cabezal"] * c["velocidad_cosecha"]
+    return {
+        "llenado_tolva_min": f.tolva_kg / kg_por_s_cosechando / 60,
+        "descarga_tolva_s": f.tolva_kg / f.descarga_cosechadora_kg_s,
+        "tolvas_por_carro": f.capacidad_carro_kg / f.tolva_kg,
+        "ha_por_hora_teoricas": c["ancho_cabezal"] * c["velocidad_cosecha"] * 3600 / 1e4,
+        "descarga_carro_min": f.capacidad_carro_kg / f.descarga_carro_kg_s / 60,
+    }
+
+
+def litros_por_hora_dlg(carro: Ficha, cultivo: Ficha, cargado: bool) -> float:
+    """Consumo medido por el DLG del tractor del carro (cargado = transporte pesado), en L/h."""
+    clave = "cargado" if cargado else "vacio"
+    kw = carro.si[f"potencia_{clave}"] / 1e3
+    g_kwh = carro.si[f"consumo_especifico_{clave}"] * 1e3 * 3.6e6  # kg/J -> g/kWh
+    return kw * g_kwh / 1e3 / (cultivo.si["densidad_diesel"] / 1e3)  # kg/h ÷ kg/L
+
+
+# ------------------------------------------------------------------ R1: tiempo real
+
+# modo de cada máquina -> campo de velocidad de su ficha
+MODOS = {
+    "cosechadora": {"cosecha": "velocidad_cosecha", "traslado": "velocidad_traslado", "vuelta": "velocidad_vuelta"},
+    "carro": {"vacio": "velocidad_vacio", "cargado": "velocidad_cargado"},
+}
+CLAVES_REAL = {"segundos_por_tick", "horizonte_s", "jornada_max_s", "cosechadora", "carro", "cultivo"}
+
+
+def ticks_por_celda(velocidad_m_s: float, tamano_celda_m: float, segundos_por_tick: float) -> int:
+    """Ticks que tarda una máquina en cruzar una celda (D1 del plan): el entero k ≥ 1 cuya velocidad
+    resultante, celda / (k · dt), se acerca más a la real. Empate: el más lento (k mayor).
+    Ejemplo: 12 km/h con celdas de 12 m y dt = 1.44 s da 2.5 ticks; k = 3 (10 km/h) erra por 2 km/h y k = 2
+    (15 km/h) por 3, así que k = 3. Un `round` simple daría 2 (redondeo al par)."""
+    exacto = tamano_celda_m / (velocidad_m_s * segundos_por_tick)
+    candidatos = {max(1, math.floor(exacto)), max(1, math.ceil(exacto))}
+    def error(k):
+        return abs(tamano_celda_m / (k * segundos_por_tick) - velocidad_m_s)
+    return min(candidatos, key=lambda k: (round(error(k), 12), -k))
+
+
+def resolver_real(real: dict, tamano_celda_m: float) -> dict:
+    """La sección `real` de un escenario, resuelta: fichas cargadas, flota en kg y ticks por celda por modo.
+
+    Devuelve lo que el escenario necesita (capacidades y tasas por tick en kg, max_ticks, horizonte en ticks,
+    `maquinas` para las hileras) y lo que va al trace (las fichas con su origen y las fuentes citadas)."""
+    if not isinstance(real, dict):
+        raise ValueError("config: real debe ser un objeto")
+    desconocidas = set(real) - CLAVES_REAL
+    if desconocidas:
+        raise ValueError(f"config: real tiene claves desconocidas {sorted(desconocidas)}")
+    faltan = CLAVES_REAL - set(real)
+    if faltan:
+        raise ValueError(f"config: a real le faltan {sorted(faltan)}")
+    dt = real["segundos_por_tick"]
+    for clave in ("segundos_por_tick", "horizonte_s", "jornada_max_s"):
+        if not isinstance(real[clave], (int, float)) or isinstance(real[clave], bool) or real[clave] <= 0:
+            raise ValueError(f"config: real.{clave} debe ser un número positivo")
+    fuentes = cargar_fuentes()
+    fichas = {rol: cargar_ficha(real[rol], fuentes) for rol in ("cosechadora", "carro", "cultivo")}
+    for rol in ("cosechadora", "carro"):
+        if fichas[rol].tipo != rol:
+            raise ValueError(f"config: real.{rol} apunta a una ficha de tipo {fichas[rol].tipo!r}")
+    if fichas["cultivo"].tipo != "cultivo":
+        raise ValueError("config: real.cultivo debe ser una ficha de tipo 'cultivo'")
+    f = flota(fichas["cosechadora"], fichas["carro"], fichas["cultivo"])
+    k = {rol: {modo: ticks_por_celda(fichas[rol].si[campo], tamano_celda_m, dt) for modo, campo in modos.items()}
+         for rol, modos in MODOS.items()}
+    co, ca = fichas["cosechadora"].si, fichas["carro"].si
+    citadas = sorted({o["fuente"] for fi in fichas.values() for o in fi.origen.values() if "fuente" in o})
+    return {
+        "segundos_por_tick": dt,
+        "horizonte_ticks": max(1, round(real["horizonte_s"] / dt)),
+        "max_ticks": math.ceil(real["jornada_max_s"] / dt - 1e-9),
+        "ticks_por_celda": k,
+        "capacidad_cosechadora": f.tolva_kg,
+        "capacidad_carro": f.capacidad_carro_kg,
+        "tasa_transferencia": max(1, round(f.descarga_cosechadora_kg_s * dt)),
+        "tasa_descarga": max(1, round(f.descarga_carro_kg_s * dt)),
+        "grano_por_celda": max(1, round(f.rendimiento_kg_m2 * tamano_celda_m ** 2)),
+        "maquinas": {
+            "radio_giro_m": round(co["radio_giro"], 6), "velocidad_cosecha_kmh": round(co["velocidad_cosecha"] * 3.6, 6),
+            "velocidad_vuelta_kmh": round(co["velocidad_vuelta"] * 3.6, 6), "radio_giro_carro_m": round(ca["radio_giro"], 6),
+            "velocidad_carro_kmh": round(ca["velocidad_vacio"] * 3.6, 6),
+        },
+        "fichas": {rol: {"modelo": fi.modelo, "valores": fi.texto, "origen": fi.origen} for rol, fi in fichas.items()},
+        "fuentes": {clave: fuentes[clave] for clave in citadas},
+        "rutas": {rol: str(real[rol]) for rol in ("cosechadora", "carro", "cultivo")},
+    }

@@ -97,6 +97,10 @@ class Config:
     # Mapa real (docs/especificacion_terreno.md §5): el contenido de config/mapas/*.json, más "archivo" y
     # "sha256". None = el mundo rectangular de siempre.
     mapa: dict | None = None
+    # G realista (docs/planes/plan_g_realista.md, R1): fichas de máquinas con fuentes, segundos por tick y ticks
+    # por celda según máquina y estado; resuelto por fichas.resolver_real. None = el tiempo de siempre (un tick
+    # por celda para todos) y las unidades del simulador.
+    real: dict | None = None
 
     def __post_init__(self) -> None:
         # Un Config creado en código (pruebas) también trae todas las claves de cada sección.
@@ -115,7 +119,7 @@ class Config:
 
 # Campos que todo JSON de escenario debe traer (los de la primera entrega; obstaculos tiene defecto).
 OBLIGATORIOS = tuple(
-    f.name for f in fields(Config) if f.name not in SECCIONES_OPCIONALES + ("obstaculos", "mapa")
+    f.name for f in fields(Config) if f.name not in SECCIONES_OPCIONALES + ("obstaculos", "mapa", "real")
 )
 
 # Carpeta config/ del repositorio: ahí se buscan los mapas si no están junto al JSON del escenario
@@ -257,6 +261,21 @@ def cargar_config(ruta: str | Path) -> Config:
             raise ValueError("config: con mapa, los obstáculos vienen del mapa (quita la sección obstaculos)")
         datos["mapa"] = mapa
 
+    # G realista: capacidades, tasas, grano por celda, max_ticks y máquinas salen de las fichas (una sola fuente)
+    if datos.get("real") is not None:
+        if datos.get("mapa") is None:
+            raise ValueError("config: real requiere un mapa (el tamaño de la celda en metros)")
+        derivados = ("capacidad_cosechadora", "capacidad_carro", "tasa_transferencia", "tasa_descarga",
+                     "grano_por_celda", "max_ticks", "maquinas")
+        repetidos = [c for c in derivados if c in datos]
+        if repetidos:
+            raise ValueError(f"config: con real, {repetidos[0]} sale de las fichas de máquinas (quítalo del escenario)")
+        from .fichas import resolver_real
+        real = resolver_real(datos["real"], datos["mapa"]["tamano_celda_m"])
+        for clave in derivados:
+            datos[clave] = real[clave]
+        datos["real"] = real
+
     # verificar que estén los campos obligatorios y ninguno desconocido
     conocidos = {campo.name for campo in fields(Config)}
     faltantes = set(OBLIGATORIOS) - datos.keys()
@@ -330,8 +349,10 @@ def cargar_config(ruta: str | Path) -> Config:
 
     # Con rendimiento fijo, la tolva se llena exacto si su capacidad es múltiplo del grano de una celda.
     # Con rendimiento variable no se exige: la cosechadora se considera llena antes (spec §8).
+    # Con `real` (kg reales) tampoco: una tolva de 7 641 kg no es múltiplo de 65 kg, y la cosechadora ya se
+    # considera llena cuando la siguiente celda no cabe (_cabe), como con rendimiento variable.
     rendimiento = datos["incertidumbre"]["rendimiento"]
-    if rendimiento["minimo"] == rendimiento["maximo"]:
+    if rendimiento["minimo"] == rendimiento["maximo"] and datos.get("real") is None:
         if datos["capacidad_cosechadora"] % rendimiento["minimo"] != 0:
             raise ValueError(
                 "config: capacidad_cosechadora debe ser múltiplo de grano_por_celda"
