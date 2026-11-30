@@ -19,7 +19,7 @@
 | H0–H8 | Hileras y rutas de la industria: cabeceras, pasadas paralelas, vueltas Dubins, A* con rumbo, trace 2.4, descarga en marcha (H6) y Unity sobre la trayectoria. Bandera `politica.movimiento` | Hecho (PR #34–#40; Unity #7, #8 y #10). Plan: `docs/planes/plan_hileras_y_rutas.md`; resultados: `docs/resultados_hileras.md` |
 | K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K2 hecho (tablas de `escenario_g_en_marcha`; SARSA −26 % de ocio con incertidumbre). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K4 hecho (Unity #12: PlayMode 13/13, panorámica arreglada). K5 pendiente (entrega) |
 | R0–R7 | **G realista:** máquinas reales con fuentes, tiempo real (ticks de 1.44 s y velocidad por máquina), grano en kg, combustible por tiempo (DLG del tractor y supuesto de la cosechadora), trace 2.5 y Unity. Plan: `docs/planes/plan_g_realista.md` | Hecho (#48–#50, R7; Unity #14). Resultados: `docs/resultados_g_real.md` |
-| RF | **Recomendación de flota por ganancia neta** (prioridad): la simulación dice cuántas cosechadoras y carros convienen | Pendiente (después de R0–R5) |
+| RF | **Costos, ganancia y recomendación de flota** (prioridad): campo rectangular creado en Unity, KPIs en pesos para el dueño, flota de mayor ganancia neta con el tiempo como pérdida y dashboard. Plan: `docs/planes/plan_finanzas_flota.md` | Plan listo (F1–F9) |
 | M2–M12 | Mejoras siguientes, en orden | Pendiente |
 
 ## Objetivo y criterios de aceptación
