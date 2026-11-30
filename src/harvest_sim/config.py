@@ -344,6 +344,9 @@ def cargar_config(ruta: str | Path) -> Config:
     if datos["politica"]["descarga_en_marcha"] and datos["politica"]["movimiento"] != "hileras":
         # solo actúa con asignacion = subasta (el carro con servicio contratado); con directa no tiene efecto
         raise ValueError("config: politica.descarga_en_marcha requiere movimiento = hileras")
+    if datos.get("real") is not None and datos["politica"]["movimiento"] != "hileras":
+        # R2: el avance de k ticks por celda está en el A* con rumbo (rutas.astar_rumbo_tiempo), que es el de hileras
+        raise ValueError("config: real requiere politica.movimiento = hileras")
     if datos["politica"]["movimiento"] == "hileras" and datos.get("mapa") is None:
         raise ValueError("config: politica.movimiento = hileras requiere un mapa (las hileras y los lotes vienen de él)")
 

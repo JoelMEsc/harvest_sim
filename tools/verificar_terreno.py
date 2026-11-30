@@ -55,12 +55,35 @@ def revisar_trace(trace: dict) -> dict:
                 else:
                     pisa_cosechadora += 1
     eventos = collections.Counter(e["tipo"] for t in trace["ticks"] for e in t["cambios"])
+    r15 = _r15(trace)
     reglas = collections.Counter(e["regla"] for t in trace["ticks"] for e in t["cambios"] if e["tipo"] == "RESTRICCION")
     m = trace["metricas"]
     return {"ticks": m["tiempo_completacion"], "ocio": m.get("tiempo_ocioso_total"), "colisiones": m["colisiones"],
             "bloqueos": eventos["BLOQUEO"], "r12": r12, "r13_carros": r13, "cosechadora_pisa": pisa_cosechadora,
-            "restr_r13": reglas["R13_cultivo_en_pie"], "entregado": m["porcentaje_entregado"],
+            "restr_r13": reglas["R13_cultivo_en_pie"], "entregado": m["porcentaje_entregado"], "r15": r15,
             **movimiento_cosechadoras(trace)}
+
+
+def _r15(trace: dict) -> int:
+    """G realista (R15): cambios de celda más rápidos que la velocidad máxima del tipo de máquina, es decir, con
+    menos ticks desde el cambio anterior que el menor `ticks_por_celda` de su tipo (cosechadora 3, carro 2 con
+    las fichas de El Pueblito). 0 si el trace no trae `config.real` (el tiempo de siempre: un tick por celda)."""
+    real = (trace.get("config") or {}).get("real")
+    if not real:
+        return 0
+    minimo = {tipo: min(k.values()) for tipo, k in real["ticks_por_celda"].items()}
+    pos, desde, rapidos = {}, {}, 0
+    for tick in trace["ticks"]:
+        for e in tick["cambios"]:
+            if e["tipo"] != "AGENTE" or "pose" not in e["set"]:
+                continue
+            p, agente = (e["set"]["pose"]["x"], e["set"]["pose"]["y"]), e["id"]
+            if agente in pos and pos[agente] != p:
+                if tick["tick"] - desde[agente] < minimo["carro" if agente.startswith("carro_") else "cosechadora"]:
+                    rapidos += 1
+            if pos.get(agente) != p:
+                pos[agente], desde[agente] = p, tick["tick"]
+    return rapidos
 
 
 def una(args):
@@ -69,7 +92,8 @@ def una(args):
     base = json.loads((RAIZ / "config" / f"{escenario}.json").read_text(encoding="utf-8"))
     config = aplicar_estrategia(base, estrategia)
     config["seed"] = seed
-    config["politica"] = {**config.get("politica", {}), "movimiento": movimiento}
+    if movimiento is not None:  # sin --movimiento, el del escenario (G: celdas; G real: hileras)
+        config["politica"] = {**config.get("politica", {}), "movimiento": movimiento}
     if en_marcha:
         config["politica"]["descarga_en_marcha"] = True
     inicio = time.time()
@@ -87,8 +111,9 @@ def main(argv=None) -> int:
     parser.add_argument("--estrategias", nargs="+", default=list(ESTRATEGIAS))
     parser.add_argument("--seeds", type=int, default=20)
     parser.add_argument("--procesos", type=int, default=8)
-    parser.add_argument("--movimiento", choices=("celdas", "hileras"), default="celdas",
-                        help="hileras: cabeceras, pasadas a lo largo de las hileras y vueltas Dubins")
+    parser.add_argument("--movimiento", choices=("celdas", "hileras"), default=None,
+                        help="hileras: cabeceras, pasadas a lo largo de las hileras y vueltas Dubins "
+                             "(por defecto, el del escenario: G usa celdas y G real hileras)")
     parser.add_argument("--descarga-en-marcha", action="store_true",
                         help="H6: el carro recibe al lado de la cosechadora (requiere hileras y estrategias de subasta)")
     args = parser.parse_args(argv)
@@ -111,12 +136,13 @@ def main(argv=None) -> int:
         print(f"{estrategia:16s} n={n} ticks={suma['ticks'] / n:.0f} ocio={suma['ocio'] / n:.0f} col={suma['colisiones']} "
               f"bloq={suma['bloqueos']} R12={suma['r12']} R13_carros={suma['r13_carros']} "
               f"cosechadora_pisa={suma['cosechadora_pisa'] / n:.1f}/corrida restr_R13={suma['restr_r13'] / n:.1f} "
-              f"entregado_min={min(r['entregado'] for r, _ in lista)} t={sum(d for _, d in lista) / n:.1f}s")
+              f"R15={suma.get('r15', 0)} entregado_min={min(r['entregado'] for r, _ in lista)} "
+              f"t={sum(d for _, d in lista) / n:.1f}s")
         print(f"{'':16s} hileras: entradas_de_lado={suma['entradas_de_lado'] / n:.1f} "
               f"pasos_sobre_cultivo={suma['pasos_sobre_cultivo'] / n:.1f} "
               f"vueltas_instantaneas={suma['vueltas_instantaneas'] / n:.1f} "
               f"eficiencia_campo={suma['eficiencia_campo'] / n:.1f} %")
-        falla |= suma["colisiones"] > 0 or suma["r12"] > 0 or suma["r13_carros"] > 0
+        falla |= suma["colisiones"] > 0 or suma["r12"] > 0 or suma["r13_carros"] > 0 or suma.get("r15", 0) > 0
     print("fallas:", sum(1 for r in resultados if r[2] != "ok"), "de", len(resultados))
     return 1 if falla else 0
 

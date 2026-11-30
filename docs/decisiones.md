@@ -405,3 +405,23 @@ Formato por entrada:
   5. **Con `real` no se exige que la tolva sea múltiplo del grano de una celda:** 7 641 kg no es múltiplo de 65 kg. Una tolva real no se llena exacta, y la cosechadora ya se considera llena cuando la siguiente celda no cabe, como con rendimiento variable.
 - **Alternativa considerada:** usar `pint` para las unidades; presentar todas las fuentes como verificadas; permitir los valores en el escenario y en las fichas a la vez.
 - **Por qué se descartó:** son unas 15 unidades, y no justifican una dependencia nueva; las fuentes sin verificar no pueden presentarse como comprobadas; dos fuentes para el mismo dato se contradicen con el tiempo.
+
+## 2026-11-30 — G realista R2: avanzar k ticks por celda
+- **Estado:** DECIDIDO.
+- **Decisión:**
+  1. **`real` exige `movimiento = hileras`.** El avance de k ticks por celda se implementó solo en el A* con rumbo (`rutas.astar_rumbo_tiempo`), que ya trabajaba con acciones de duración variable:
+     - seguir derecho dura k ticks;
+     - girar 90° dura `giro90` + k;
+     - el primer avance descuenta `ya_esperado`, los ticks que la máquina ya lleva en su celda.
+
+     La heurística pasa a k·d − (k − 1), que sigue siendo admisible. El BFS en el tiempo no cambia. Con k = 1 el A* es idéntico al de siempre, y la regresión de A–F y de G no cambia.
+  2. **Horizonte por mundo.** `mundo.horizonte` vale `rutas.HORIZONTE` (10) o, con `real`, `horizonte_s / segundos_por_tick` (50). Reemplaza las 14 apariciones de `rutas.HORIZONTE` en los agentes.
+  3. **Giros y vueltas de cabecera en segundos** con `real`: el cuarto de vuelta de la cosechadora (π · 7.5 m / 2 a 5 km/h) son 6 ticks, de los que 3 son el avance. Sin `real`, el cálculo de siempre.
+  4. **Movimientos que no pasan por el planificador.** Cosechar, entrar a una pasada y que el carro se haga a un lado también esperan su k. `simulacion` guarda en cada agente `_llegada_tick`, el tick en que llegó a su celda.
+  5. **R15 (nadie cambia de celda antes de su velocidad máxima) va en `tools/verificar_terreno.py`, no en el validador de formato.** El validador no revisa reglas físicas, como un paso por tick o los intercambios: esas las revisan el verificador y las pruebas de integración, y R15 sigue esa división.
+  6. **Clasificar el desvío del carro, con `real`, usa el horizonte clásico (10 ticks, unos 15 s), no el de 50.** Solo decide con qué etiqueta se registra una `RESTRICCION`. El perfil mostró que con 50 ticks era el 68 % del tiempo de la corrida: pasa de 118 s a 46 s con el mismo resultado. Sin `real` no cambia nada (el horizonte ya es 10).
+- **Medido:** G real con las 4 estrategias termina con R15 = 0, sin colisiones, bloqueos ni violaciones de R12 o R13, y entrega el 100 %. La primera corrida tenía 2 entradas a pasada en 1 tick, que corrigió la compuerta del punto 4. Cada corrida tarda unos 100–120 s.
+- **Alternativa considerada:** agregar al estado del BFS los ticks que lleva en la celda; contar los ticks de espera en el agente sin tocar el planificador.
+- **Por qué se descartó:**
+  - El estado del BFS crecería ×k con un horizonte 5 veces más largo.
+  - Si se espera en el agente sin avisar al planificador, las reservas dirían que llega antes de lo que llega, y los demás planearían alrededor de algo falso.

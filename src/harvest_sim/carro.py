@@ -39,6 +39,12 @@ Celda = tuple[int, int]
 
 registrador = logging.getLogger("harvest_sim.carro")
 
+
+def _horizonte(mundo) -> int:
+    """Ticks en que cuentan las reservas: los del mundo (G realista: horizonte_s / segundos_por_tick) o
+    rutas.HORIZONTE (mundos de prueba sin el atributo)."""
+    return getattr(mundo, "horizonte", rutas.HORIZONTE)
+
 # Desplazamiento (dx, dy) del último movimiento -> orientación. y crece hacia abajo: N es y - 1.
 ORIENTACION: dict[Celda, str] = {(0, -1): "N", (1, 0): "E", (0, 1): "S", (-1, 0): "O"}
 
@@ -671,7 +677,7 @@ class Carro:
                 self._pedir_paso(mundo, bloqueadas, reservas)
             return False
         if (espacial is not None and len(ruta) > len(espacial)
-                and ruta[-1][1] > tick + rutas.HORIZONTE):
+                and ruta[-1][1] > tick + _horizonte(mundo)):
             # Solo llega después del horizonte: alguien le tapa el paso todo ese tiempo. Si es
             # un carro en viaje que está justo en su camino, le pide que se haga a un lado.
             self._pedir_paso(mundo, bloqueadas, reservas)
@@ -700,7 +706,7 @@ class Carro:
         destino, plan = self._plan
         if destino != self._destino or not plan or plan[0][1] != tick or plan[-1][0] != destino:
             return None
-        limite = tick + rutas.HORIZONTE
+        limite = tick + _horizonte(mundo)
         anterior = (self.posicion, tick - 1)
         for celda, t in plan:
             c0, t0 = anterior
@@ -730,11 +736,17 @@ class Carro:
         planear = getattr(mundo, "planear_con_rumbo", None)
         if callable(planear):  # con hileras, A* con rumbo; sin hileras, el BFS de siempre
             return planear(self.posicion, self.orientacion, self._destino, desde_tick, bloqueadas, reservas,
-                           rutas.HORIZONTE + 1, self._permanencia(mundo), carro=True)
+                           _horizonte(mundo) + 1, self._permanencia(mundo), carro=True,
+                           ticks_por_paso=self._k(mundo), ya_esperado=max(0, desde_tick - getattr(self, "_llegada_tick", 0)))
         return rutas.bfs_tiempo(
             self.posicion, self._destino, desde_tick, mundo.ancho, mundo.alto,
-            bloqueadas, reservas, rutas.HORIZONTE + 1, self._permanencia(mundo),
+            bloqueadas, reservas, _horizonte(mundo) + 1, self._permanencia(mundo),
         )
+
+    def _k(self, mundo: Mundo) -> int:
+        """G realista (R2): ticks por celda (cargado si lleva grano, vacío si no); 1 sin `real`."""
+        ticks = getattr(mundo, "ticks_por_celda", None)
+        return ticks(self.agent_id, "cargado" if self.carga > 0 else "vacio") if callable(ticks) else 1
 
     def _permanencia(self, mundo: Mundo) -> int | None:
         """Cuánto se queda en el destino: en la bodega, lo que dura la descarga (después se va,
@@ -758,7 +770,7 @@ class Carro:
         for celda in sorted(mundo.ocupadas(self.agent_id)):
             reservas.setdefault((celda, tick), "ocupada")
 
-        limite = tick + rutas.HORIZONTE + 1
+        limite = tick + _horizonte(mundo) + 1
         por_agente: dict[str, dict[int, Celda]] = {}
         for (celda, t), agente in reservas.items():
             por_agente.setdefault(agente, {})[t] = celda
@@ -847,7 +859,9 @@ class Carro:
                   if c not in ocupadas and c not in bloqueadas and (c, tick) not in de_otros]
         if not libres:
             return
-        horizonte = range(tick, tick + rutas.HORIZONTE + 2)
+        if tick - getattr(self, "_llegada_tick", 0) < self._k(mundo):
+            return  # G realista (R2): todavía no termina de cruzar su celda; se hace a un lado al siguiente tick
+        horizonte = range(tick, tick + _horizonte(mundo) + 2)
         # Primero una vecina que nadie usa en todo el horizonte (un hueco a un lado del camino),
         # luego una libre también el tick siguiente; en empate, el orden N, E, S, O.
         mejor = min(libres, key=lambda c: (any((c, t) in de_otros for t in horizonte),
@@ -866,7 +880,9 @@ class Carro:
 
         reglas = rutas.clasificar_desvio(
             self.posicion, self._destino, tick - 1, mundo.ancho, mundo.alto,
-            bloqueadas, self._obstaculos(mundo), reservas, rutas.HORIZONTE + 1,
+            # con `real` el horizonte de las rutas es de 50 ticks; para solo etiquetar el desvío basta el clásico
+            # (10, ~15 s), que cuesta 5 veces menos (era el 68 % del tiempo de una corrida de G real)
+            bloqueadas, self._obstaculos(mundo), reservas, min(_horizonte(mundo), rutas.HORIZONTE) + 1,
             self._permanencia(mundo),
         )
         # R13: la ruta se alarga por rodear el cultivo en pie (docs/especificacion_terreno.md §7)
@@ -913,7 +929,7 @@ class Carro:
         # reserva (si no, puede reservar el destino justo cuando este carro todavía lo usa).
         permanencia = self._permanencia(mundo) if self._plan_restante else None
         pasos = rutas.reservas_de_ruta(
-            self.posicion, self._plan_restante, tick, rutas.HORIZONTE + 1, permanencia
+            self.posicion, self._plan_restante, tick, _horizonte(mundo) + 1, permanencia
         )
         if self.estado == EstadoCarro.DESCARGANDO:
             pasos = self._reservas_de_descarga(tick, mundo) or pasos
@@ -936,7 +952,7 @@ class Carro:
         horizonte. La ruta real la vuelve a planear al terminar de descargar.
         """
         deposito = tick + self._ticks_restantes + 1  # ese tick todavía sigue en la bodega
-        limite = tick + rutas.HORIZONTE + 1
+        limite = tick + _horizonte(mundo) + 1
         estancia = [(self.posicion, t) for t in range(tick, min(deposito, limite) + 1)]
         if deposito >= limite:
             return estancia

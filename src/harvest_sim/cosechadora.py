@@ -30,6 +30,12 @@ Celda = tuple[int, int]
 
 registrador = logging.getLogger("harvest_sim.cosechadora")
 
+
+def _horizonte(mundo) -> int:
+    """Ticks en que cuentan las reservas: los del mundo (G realista: horizonte_s / segundos_por_tick) o
+    rutas.HORIZONTE (mundos de prueba sin el atributo)."""
+    return getattr(mundo, "horizonte", rutas.HORIZONTE)
+
 DIRECCIONES = {(0, -1): "N", (1, 0): "E", (0, 1): "S", (-1, 0): "O"}
 
 
@@ -191,6 +197,8 @@ class Cosechadora:
                             f"entra a la pasada {list(siguiente)} desde la cabecera {list(entrada)}, no de lado")
                 self.estado = EstadoCosechadora.YENDO_A_CAMPO
             else:
+                if tick - getattr(self, "_llegada_tick", 0) < self._k(mundo, "cosecha"):
+                    return  # G realista (R2): todavía cruza su celda a velocidad de cosecha (no es espera)
                 if self._celda_ocupada(siguiente, tick, mundo):
                     self._esperar(tick, mundo, f"espera a que se libere {list(siguiente)}")
                     return
@@ -214,6 +222,8 @@ class Cosechadora:
                     return
                 if self._vuelta_total is not None and self._vuelta_ticks < self._vuelta_total:
                     return  # sigue dando la vuelta en la cabecera
+                if tick - getattr(self, "_llegada_tick", 0) < self._k(mundo, "cosecha"):
+                    return  # G realista (R2): entra a la pasada a velocidad de cosecha (con vuelta ya pasó ese tiempo)
                 if self._celda_ocupada(objetivo, tick, mundo):
                     self._esperar(tick, mundo, f"espera a que se libere {list(objetivo)}")
                     return
@@ -646,7 +656,7 @@ class Cosechadora:
         if self._espera_desde is None:
             self._espera_desde = tick
             mundo.registrar_restriccion(self.agent_id, R3_CELDA_OCUPADA, detalle)
-        elif tick - self._espera_desde > rutas.HORIZONTE and not self._bloqueo_registrado:
+        elif tick - self._espera_desde > _horizonte(mundo) and not self._bloqueo_registrado:
             self._bloqueo_registrado = True
             mundo.registrar_bloqueo(self.agent_id)
 
@@ -665,7 +675,8 @@ class Cosechadora:
         reservas = self._reservas_de_otros(tick, mundo)
         planear = getattr(mundo, "planear_con_rumbo", None)
         if callable(planear):  # con hileras, A* con rumbo; sin hileras, el BFS de siempre
-            plan = planear(self.posicion, self.orientacion, destino, tick - 1, bloqueadas, reservas)
+            plan = planear(self.posicion, self.orientacion, destino, tick - 1, bloqueadas, reservas,
+                           ticks_por_paso=self._k(mundo, "traslado"), ya_esperado=self._ya_esperado(tick))
         else:
             plan = rutas.bfs_tiempo(self.posicion, destino, tick - 1, mundo.ancho, mundo.alto, bloqueadas, reservas)
         # Compromiso con el plan (la misma regla del carro): como el BFS en el tiempo prefiere esperar,
@@ -691,6 +702,15 @@ class Cosechadora:
             self._mover_a(celda)
             return True
         return False  # espera planeada: no es bloqueo (§5.5)
+
+    def _k(self, mundo: Mundo, modo: str) -> int:
+        """G realista (R2): ticks por celda en `modo` (cosecha, traslado o vuelta); 1 sin `real`."""
+        ticks = getattr(mundo, "ticks_por_celda", None)
+        return ticks(self.agent_id, modo) if callable(ticks) else 1
+
+    def _ya_esperado(self, tick: int) -> int:
+        """Ticks que ya lleva en su celda, contados hasta tick − 1 (desde donde planea)."""
+        return max(0, tick - 1 - getattr(self, "_llegada_tick", 0))
 
     def _avanzar_v01(self, destino: Celda, mundo: Mundo) -> bool:
         """BFS evitando celdas ocupadas (primera entrega)."""
@@ -745,7 +765,7 @@ class Cosechadora:
             except KeyError:
                 continue
             if estado in AGENTES_QUIETOS:
-                for t in range(tick, tick + rutas.HORIZONTE + 2):
+                for t in range(tick, tick + _horizonte(mundo) + 2):
                     reservas.setdefault((posicion, t), agente)
         return reservas
 
@@ -769,22 +789,25 @@ class Cosechadora:
 
     def _reservar(self, tick: int, mundo: Mundo) -> None:
         """Reserva sus celdas del horizonte para que los carros la rodeen (§5)."""
-        limite = tick + rutas.HORIZONTE + 1
+        limite = tick + _horizonte(mundo) + 1
         if self.estado in QUIETA:
             propias = [(self.posicion, t) for t in range(tick, limite + 1)]
         elif self.estado == EstadoCosechadora.COSECHANDO:
+            # la pasada que viene: avanza una celda cada k ticks (k = 1 sin `real`: una por tick, como siempre)
+            k = self._k(mundo, "cosecha")
+            proximo = max(tick + 1, getattr(self, "_llegada_tick", 0) + k)
             propias = [(self.posicion, tick)]
-            celda = self.posicion
-            for i, t in enumerate(range(tick + 1, limite + 1)):
-                indice = self._siguiente + i
-                if indice >= len(self._camino) or self._camino[indice] not in mundo.vecinos(celda):
-                    break
-                celda = self._camino[indice]
+            celda, indice = self.posicion, self._siguiente
+            for t in range(tick + 1, limite + 1):
+                if t >= proximo:
+                    if indice >= len(self._camino) or self._camino[indice] not in mundo.vecinos(celda):
+                        break
+                    celda, indice, proximo = self._camino[indice], indice + 1, proximo + k
                 propias.append((celda, t))
             ultimo = propias[-1][1]
             propias += [(celda, t) for t in range(ultimo + 1, limite + 1)]
         else:
-            propias = rutas.reservas_de_ruta(self.posicion, self._plan, tick)
+            propias = rutas.reservas_de_ruta(self.posicion, self._plan, tick, _horizonte(mundo))
         mundo.reservar(self.agent_id, propias)
 
     def _mover_a(self, destino: Celda) -> None:

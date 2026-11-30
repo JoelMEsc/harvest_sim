@@ -307,7 +307,9 @@ El validador agrega **R15**: entre dos cambios de celda de un agente pasan al me
 
 | Paso | Estado | PR |
 |---|---|---|
-| R0–R7 | Propuesta | — |
+| R0–R1 | Hecho | #48 |
+| R2 | Hecho (R15 en `verificar_terreno`, no en el validador; `real` exige hileras) | este PR |
+| R3–R7 | Pendiente | — |
 
 ## 10. Revisión del plan
 

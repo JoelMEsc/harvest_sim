@@ -135,6 +135,12 @@ class Mundo:
             if identificador != excepto
         }
 
+    @property
+    def horizonte(self) -> int:
+        """Ticks en que cuentan las reservas: rutas.HORIZONTE (10) o, con `real`, horizonte_s / segundos_por_tick."""
+        real = getattr(self.config, "real", None)
+        return rutas.HORIZONTE if real is None else real["horizonte_ticks"]
+
     def ticks_por_celda(self, agent_id: str, modo: str) -> int:
         """G realista (R1): ticks que tarda el agente en cruzar una celda en `modo` (cosechadora: cosecha,
         traslado o vuelta; carro: vacio o cargado). Sin `config.real`, 1: el movimiento de siempre."""
@@ -320,6 +326,9 @@ class Mundo:
         angulo = {"E": 0.0, "S": math.pi / 2, "O": math.pi, "N": 3 * math.pi / 2}
         c = dubins.camino((desde[0] * s, desde[1] * s, angulo[rumbo_desde]),
                           (hasta[0] * s, hasta[1] * s, angulo[rumbo_hasta]), m["radio_giro_m"])
+        real = getattr(self.config, "real", None)
+        if real is not None:  # G realista: la curva a la velocidad de vuelta, en ticks de segundos_por_tick
+            return math.ceil(c.largo / (m["velocidad_vuelta_kmh"] / 3.6) / real["segundos_por_tick"] - 1e-9)
         return math.ceil(c.largo / s * m["velocidad_cosecha_kmh"] / m["velocidad_vuelta_kmh"] - 1e-9)
 
     def _cobertura_hileras(self, nombre: str, celdas: set[Celda], dist: dict[Celda, int]) -> list[Celda]:
@@ -367,20 +376,30 @@ class Mundo:
             radio, velocidad = m["radio_giro_carro_m"], m["velocidad_carro_kmh"]
         else:
             radio, velocidad = m["radio_giro_m"], m["velocidad_vuelta_kmh"]
+        real = getattr(self.config, "real", None)
+        if real is not None:
+            # G realista: el cuarto de vuelta en segundos, en ticks de segundos_por_tick, menos el avance de la celda
+            avance = real["ticks_por_celda"]["carro" if carro else "cosechadora"]["vacio" if carro else "traslado"]
+            segundos = math.pi * radio / 2 / (velocidad / 3.6)
+            giro90 = max(0, math.ceil(segundos / real["segundos_por_tick"] - 1e-9) - avance)
+            return giro90, 2 * (giro90 + avance)
         cuarto = math.pi * radio / 2 / self.tamano_celda_m * m["velocidad_cosecha_kmh"] / velocidad
         giro90 = max(0, math.ceil(cuarto - 1e-9) - 1)
         return giro90, 2 * (giro90 + 1)
 
     def planear_con_rumbo(self, origen: Celda, rumbo: str, destino: Celda, tick: int, bloqueadas: set[Celda],
-                          reservas, horizonte: int = rutas.HORIZONTE, permanencia: int | None = None,
-                          carro: bool = False):
-        """Con hileras, los traslados usan A* con rumbo (el giro cuesta tiempo); sin hileras, el BFS de siempre."""
+                          reservas, horizonte: int | None = None, permanencia: int | None = None,
+                          carro: bool = False, ticks_por_paso: int = 1, ya_esperado: int = 0):
+        """Con hileras, los traslados usan A* con rumbo (el giro cuesta tiempo); sin hileras, el BFS de siempre.
+        G realista: `ticks_por_paso` y `ya_esperado` (ver rutas.astar_rumbo_tiempo); `real` exige hileras."""
+        if horizonte is None:
+            horizonte = self.horizonte
         if not self.hileras:
             return rutas.bfs_tiempo(origen, destino, tick, self.ancho, self.alto, bloqueadas, reservas, horizonte,
                                     permanencia)
         giro90, giro180 = self.costos_de_giro(carro=carro)
         return rutas.astar_rumbo_tiempo(origen, rumbo, destino, tick, self.ancho, self.alto, bloqueadas, reservas,
-                                        giro90, giro180, horizonte, permanencia)
+                                        giro90, giro180, horizonte, permanencia, ticks_por_paso, ya_esperado)
 
     def trayectoria_de_vuelta(self, desde: Celda, rumbo_desde: str, celda: Celda, paso_m: float = 2.0) -> list[list[float]]:
         """La curva de Dubins de la vuelta hacia la pasada que empieza en `celda`, muestreada cada `paso_m` metros:
