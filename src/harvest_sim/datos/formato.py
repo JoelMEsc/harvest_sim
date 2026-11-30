@@ -9,13 +9,15 @@ from __future__ import annotations
 SCHEMA_VERSION = "2.2"         # la que se escribe sin mapa (escenarios A-F)
 SCHEMA_VERSION_MAPA = "2.3"    # la que se escribe cuando el mundo trae mapa (forma real, caminos, relieve)
 SCHEMA_VERSION_HILERAS = "2.4"  # con politica.movimiento = "hileras": cabecera, pasadas y trayectorias de vuelta
-VERSIONES_ACEPTADAS = ("2.1", "2.2", "2.3", "2.4")  # cada versión solo agrega campos a la anterior
+SCHEMA_VERSION_REAL = "2.5"     # G realista: segundos por tick y grano en kg (docs/planes/plan_g_realista.md)
+VERSIONES_ACEPTADAS = ("2.1", "2.2", "2.3", "2.4", "2.5")  # cada versión solo agrega campos a la anterior
 
 # Campos opcionales de `mundo` que agrega el 2.3 (docs/especificacion_terreno.md §6). Si el mundo trae
 # alguno, el trace es 2.3 y el campo cosechable sigue la regla del mapa (datos/campo.py).
 CAMPOS_MUNDO_23 = ("tamano_celda_m", "caminos", "fuera_de_campo", "lotes", "altura_m", "geo")
 # 2.4 (plan de hileras y rutas): celdas de cabecera y pasadas [x0, y, x1] (tramos de fila, hileras a lo largo de x)
 CAMPOS_MUNDO_24 = ("cabecera", "pasadas")
+CAMPOS_MUNDO_25 = ("segundos_por_tick", "unidad_grano")  # G realista; cada versión solo agrega campos
 
 # Claves del primer nivel y de cada tick, en este orden.
 CLAVES_TRACE = ["schema_version", "meta", "config", "mundo", "agentes", "ticks", "metricas"]

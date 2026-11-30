@@ -187,6 +187,7 @@ Va en un escenario nuevo, `escenario_g_real`; A–F y las variantes de G no camb
   - pérdida por día de retraso.
 
   Cada valor lleva su fuente o su supuesto, como las fichas de R0. La pérdida por día es el primer paso de M7.
+- **Requisito encontrado en G realista (R5):** el reparto de zonas tiene que balancearse según el número de cosechadoras. Hoy es por lote completo: con 3 cosechadoras el lote C (919 celdas) sigue siendo de una sola y la cosecha tarda lo mismo que con 2 (2.80 h).
 - **Herramienta:** `tools/recomendar_flota.py config/escenario_g_real.json`.
 - **Listo cuando:**
   - imprime una tabla por flota: días, ganancia neta media ± IC 95 % y costo por tonelada;

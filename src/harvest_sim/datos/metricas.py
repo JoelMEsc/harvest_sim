@@ -291,6 +291,7 @@ def calcular_metricas(fuente) -> dict:
         metricas.update(suelo_de_carros(linea))
         metricas.update(movimiento_cosechadoras(linea))
     metricas.update(descarga_en_marcha(linea))
+    metricas.update(unidades_reales(linea, metricas))
     if decisiones:
         metricas.update(
             decisiones_despacho=sum(decisiones.values()),
@@ -346,8 +347,41 @@ def movimiento_cosechadoras(fuente) -> dict:
                 rumbo_anterior[a] = ahora[2]
                 quieta[a] = 0
         cosechadas |= nuevas
+    # G realista: una celda cuesta k ticks cosechando, así que el máximo ya no es una celda por tick
+    k = (((linea.config or {}).get("real") or {}).get("ticks_por_celda") or {}).get("cosechadora", {}).get("cosecha", 1)
     return {"entradas_de_lado": lado, "pasos_sobre_cultivo": pisadas, "vueltas_instantaneas": vueltas,
-            "eficiencia_campo": round(100 * len(cosechadas) / activos, 2) if activos else None}
+            "eficiencia_campo": round(100 * len(cosechadas) * k / activos, 2) if activos else None}
+
+
+def unidades_reales(fuente, metricas: dict) -> dict:
+    """G realista (trace 2.5): las métricas principales en horas, toneladas, litros y hectáreas.
+    {} si el trace no trae `mundo.segundos_por_tick` (así las corridas de siempre no cambian sus métricas).
+
+    - tiempo_completacion_h, tiempo_ocioso_total_h: ticks × segundos_por_tick / 3600;
+    - toneladas_entregadas: grano entregado en kg / 1000;
+    - hectareas: celdas de campo × tamano_celda_m² / 10 000;
+    - ha_por_hora: hectáreas / horas de la cosecha (la flota completa); ha_por_hora_por_cosechadora: entre ellas;
+    - litros_por_ha, litros_por_tonelada: combustible usado (L) entre lo anterior."""
+    linea = linea_de_tiempo(fuente)
+    dt = linea.mundo.get("segundos_por_tick")
+    if not dt:
+        return {}
+    horas = metricas["tiempo_completacion"] * dt / 3600
+    celda = linea.mundo.get("tamano_celda_m") or 0
+    hectareas = len(celdas_de_campo(linea.mundo)) * celda ** 2 / 1e4
+    toneladas = metricas["grano_total_entregado"] / 1000
+    litros = metricas.get("combustible_usado")
+    return {
+        "tiempo_completacion_h": round(horas, 3),
+        "tiempo_ocioso_total_h": round(metricas["tiempo_ocioso_total"] * dt / 3600, 3),
+        "toneladas_entregadas": round(toneladas, 3),
+        "hectareas": round(hectareas, 3),
+        "ha_por_hora": round(hectareas / horas, 3) if horas else None,
+        "ha_por_hora_por_cosechadora": (round(hectareas / horas / len(linea.ids(COSECHADORA)), 3)
+                                        if horas and linea.ids(COSECHADORA) else None),
+        "litros_por_ha": round(litros / hectareas, 3) if litros is not None and hectareas else None,
+        "litros_por_tonelada": round(litros / toneladas, 3) if litros is not None and toneladas else None,
+    }
 
 
 def descarga_en_marcha(fuente) -> dict:

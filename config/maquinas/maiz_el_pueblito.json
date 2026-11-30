@@ -1,9 +1,28 @@
 {
   "tipo": "cultivo",
   "modelo": "Maíz grano de temporal, El Pueblito (Teocaltiche, Jalisco)",
-  "peso_bushel": {"valor": "56 lb", "fuente": "usda-bushel"},
-  "volumen_bushel": {"valor": "35.2391 L", "supuesto": "Bushel de EE. UU. (2150.42 in³), la unidad de las fichas de carros de grano"},
-  "rendimiento": {"valor": "4.5 t/ha", "supuesto": "Maíz de temporal en Los Altos de Jalisco; el SIAP reporta de 3 a 6 t/ha en la región (el dato municipal no se pudo descargar el 2026-11-30)"},
-  "cv_rendimiento": {"valor": "0.10", "supuesto": "Variación espacial del rendimiento entre celdas (coeficiente de variación), como en el proyecto personal; se revisa en el análisis de sensibilidad"},
-  "densidad_diesel": {"valor": "0.835 kg/L", "supuesto": "Densidad típica del diésel a 15 °C (para pasar g/kWh a L)"}
+  "peso_bushel": {
+    "valor": "56 lb",
+    "fuente": "usda-bushel"
+  },
+  "volumen_bushel": {
+    "valor": "35.2391 L",
+    "supuesto": "Bushel de EE. UU. (2150.42 in³), la unidad de las fichas de carros de grano"
+  },
+  "rendimiento": {
+    "valor": "4.5 t/ha",
+    "supuesto": "Maíz de temporal en Los Altos de Jalisco; el SIAP reporta de 3 a 6 t/ha en la región (el dato municipal no se pudo descargar el 2026-11-30)"
+  },
+  "cv_rendimiento": {
+    "valor": "0.10",
+    "supuesto": "Variación espacial del rendimiento entre celdas (coeficiente de variación), como en el proyecto personal; se revisa en el análisis de sensibilidad"
+  },
+  "densidad_diesel": {
+    "valor": "0.835 kg/L",
+    "supuesto": "Densidad típica del diésel a 15 °C (para pasar g/kWh a L)"
+  },
+  "longitud_correlacion": {
+    "valor": "36 m",
+    "supuesto": "Escala de las manchas de rendimiento (suelo, humedad) de unas decenas de metros; 3 celdas de 12 m. Se revisa en el análisis de sensibilidad"
+  }
 }
