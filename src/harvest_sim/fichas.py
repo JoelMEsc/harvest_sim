@@ -25,7 +25,7 @@ CAMPOS: dict[str, dict[str, tuple[int, ...]]] = {
         "ancho_cabezal": u.LONGITUD, "radio_giro": u.LONGITUD,
         "velocidad_cosecha": u.VELOCIDAD, "velocidad_traslado": u.VELOCIDAD, "velocidad_vuelta": u.VELOCIDAD,
         "carga_motor_cosechando": u.ADIMENSIONAL, "carga_motor_traslado": u.ADIMENSIONAL,
-        "consumo_ralenti": u.CAUDAL,
+        "consumo_ralenti": u.CAUDAL, "consumo_especifico": u.MASA_POR_ENERGIA,
     },
     "carro": {
         "capacidad": u.VOLUMEN, "descarga": u.CAUDAL, "tanque": u.VOLUMEN, "potencia": u.POTENCIA,
@@ -36,7 +36,7 @@ CAMPOS: dict[str, dict[str, tuple[int, ...]]] = {
     },
     "cultivo": {
         "peso_bushel": u.MASA, "volumen_bushel": u.VOLUMEN, "rendimiento": u.MASA_POR_AREA,
-        "cv_rendimiento": u.ADIMENSIONAL, "densidad_diesel": u.MASA_POR_VOLUMEN,
+        "cv_rendimiento": u.ADIMENSIONAL, "densidad_diesel": u.MASA_POR_VOLUMEN, "longitud_correlacion": u.LONGITUD,
     },
 }
 
@@ -159,6 +159,7 @@ MODOS = {
     "carro": {"vacio": "velocidad_vacio", "cargado": "velocidad_cargado"},
 }
 CLAVES_REAL = {"segundos_por_tick", "horizonte_s", "jornada_max_s", "cosechadora", "carro", "cultivo"}
+OPCIONALES_REAL = {"factores"}
 
 
 def ticks_por_celda(velocidad_m_s: float, tamano_celda_m: float, segundos_por_tick: float) -> int:
@@ -180,7 +181,7 @@ def resolver_real(real: dict, tamano_celda_m: float) -> dict:
     `maquinas` para las hileras) y lo que va al trace (las fichas con su origen y las fuentes citadas)."""
     if not isinstance(real, dict):
         raise ValueError("config: real debe ser un objeto")
-    desconocidas = set(real) - CLAVES_REAL
+    desconocidas = set(real) - CLAVES_REAL - OPCIONALES_REAL
     if desconocidas:
         raise ValueError(f"config: real tiene claves desconocidas {sorted(desconocidas)}")
     faltan = CLAVES_REAL - set(real)
@@ -192,6 +193,7 @@ def resolver_real(real: dict, tamano_celda_m: float) -> dict:
             raise ValueError(f"config: real.{clave} debe ser un número positivo")
     fuentes = cargar_fuentes()
     fichas = {rol: cargar_ficha(real[rol], fuentes) for rol in ("cosechadora", "carro", "cultivo")}
+    fichas = _aplicar_factores(fichas, real.get("factores") or {})
     for rol in ("cosechadora", "carro"):
         if fichas[rol].tipo != rol:
             raise ValueError(f"config: real.{rol} apunta a una ficha de tipo {fichas[rol].tipo!r}")
@@ -212,12 +214,63 @@ def resolver_real(real: dict, tamano_celda_m: float) -> dict:
         "tasa_transferencia": max(1, round(f.descarga_cosechadora_kg_s * dt)),
         "tasa_descarga": max(1, round(f.descarga_carro_kg_s * dt)),
         "grano_por_celda": max(1, round(f.rendimiento_kg_m2 * tamano_celda_m ** 2)),
+        # R3: mapa de rendimiento (media en kg por celda, coeficiente de variación y correlación en celdas)
+        "rendimiento": {"media_kg": f.rendimiento_kg_m2 * tamano_celda_m ** 2, "cv": fichas["cultivo"].si["cv_rendimiento"],
+                        "correlacion_celdas": max(1, round(fichas["cultivo"].si["longitud_correlacion"] / tamano_celda_m))},
         "maquinas": {
             "radio_giro_m": round(co["radio_giro"], 6), "velocidad_cosecha_kmh": round(co["velocidad_cosecha"] * 3.6, 6),
             "velocidad_vuelta_kmh": round(co["velocidad_vuelta"] * 3.6, 6), "radio_giro_carro_m": round(ca["radio_giro"], 6),
             "velocidad_carro_kmh": round(ca["velocidad_vacio"] * 3.6, 6),
         },
+        # R4: litros por hora según el estado y los tanques (L). Carro: mediciones del DLG; cosechadora:
+        # potencia × carga del motor × consumo específico (supuesto); ralentí: supuesto de cada ficha.
+        "litros_por_hora": litros_por_hora(fichas["cosechadora"], fichas["carro"], fichas["cultivo"]),
+        "tanques_l": {"cosechadora": round(co["tanque"] * 1e3, 3), "carro": round(ca["tanque"] * 1e3, 3)},
         "fichas": {rol: {"modelo": fi.modelo, "valores": fi.texto, "origen": fi.origen} for rol, fi in fichas.items()},
         "fuentes": {clave: fuentes[clave] for clave in citadas},
         "rutas": {rol: str(real[rol]) for rol in ("cosechadora", "carro", "cultivo")},
     }
+
+
+def litros_por_hora(cosechadora: Ficha, carro: Ficha, cultivo: Ficha) -> dict[str, dict[str, float]]:
+    """Consumo de diésel en L/h por máquina y modo (R4, docs/decisiones.md).
+
+    - Cosechadora: P · X · consumo específico / densidad del diésel, con X la carga del motor (cosechando o en
+      traslado); ralentí con el supuesto de la ficha.
+    - Carro: lo que midió el DLG del tractor (transporte pesado = cargado, ligero = vacío); ralentí, supuesto."""
+    co = cosechadora.si
+    rho = cultivo.si["densidad_diesel"] / 1e3  # kg/L
+    g_kwh = co["consumo_especifico"] * 1e3 * 3.6e6
+    def cos(carga):
+        return co["potencia"] / 1e3 * carga * g_kwh / 1e3 / rho
+    return {
+        "cosechadora": {"cosecha": round(cos(co["carga_motor_cosechando"]), 3),
+                        "traslado": round(cos(co["carga_motor_traslado"]), 3),
+                        "ralenti": round(co["consumo_ralenti"] * 3.6e6, 3)},
+        "carro": {"cargado": round(litros_por_hora_dlg(carro, cultivo, True), 3),
+                  "vacio": round(litros_por_hora_dlg(carro, cultivo, False), 3),
+                  "ralenti": round(carro.si["consumo_ralenti"] * 3.6e6, 3)},
+    }
+
+
+def _aplicar_factores(fichas: dict[str, Ficha], factores: dict) -> dict[str, Ficha]:
+    """R5, análisis de sensibilidad: `real.factores = {rol: {campo: multiplicador}}` multiplica el valor de la ficha
+    (por ejemplo {"carro": {"velocidad_vacio": 1.2}}). El origen del dato queda anotado con el factor."""
+    if not isinstance(factores, dict):
+        raise ValueError("config: real.factores debe ser {rol: {campo: multiplicador}}")
+    nuevas = dict(fichas)
+    for rol, campos in factores.items():
+        if rol not in fichas or not isinstance(campos, dict):
+            raise ValueError(f"config: real.factores: rol {rol!r} desconocido (cosechadora, carro o cultivo)")
+        ficha = fichas[rol]
+        si, origen, texto = dict(ficha.si), {k: dict(v) for k, v in ficha.origen.items()}, dict(ficha.texto)
+        for campo, factor in campos.items():
+            if campo not in si:
+                raise ValueError(f"config: real.factores.{rol}: campo {campo!r} desconocido")
+            if not isinstance(factor, (int, float)) or isinstance(factor, bool) or factor <= 0:
+                raise ValueError(f"config: real.factores.{rol}.{campo} debe ser un número positivo")
+            si[campo] *= factor
+            origen[campo]["factor"] = factor
+            texto[campo] = f"{texto[campo]} × {factor}"
+        nuevas[rol] = Ficha(tipo=ficha.tipo, modelo=ficha.modelo, si=si, origen=origen, texto=texto)
+    return nuevas

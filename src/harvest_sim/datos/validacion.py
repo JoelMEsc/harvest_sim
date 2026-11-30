@@ -10,6 +10,7 @@ from .campo import celdas_de_campo, tiene_mapa
 from .formato import (
     ACCIONES_DESPACHO,
     CAMPOS_MUNDO_24,
+    CAMPOS_MUNDO_25,
     TRAMOS_TRAYECTORIA,
     CAMPOS_ESTADO_DESPACHO,
     COSECHADORA,
@@ -243,6 +244,14 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
         if v < (2, 4):
             error(f"mundo: {[c for c in CAMPOS_MUNDO_24 if c in mundo]} requieren schema_version 2.4")
         _validar_hileras(mundo, campo, error)
+    if v >= (2, 5) or any(c in mundo for c in CAMPOS_MUNDO_25):
+        if v < (2, 5):
+            error(f"mundo: {[c for c in CAMPOS_MUNDO_25 if c in mundo]} requieren schema_version 2.5")
+        dt = mundo.get("segundos_por_tick")
+        if not _es_numero(dt) or dt <= 0:
+            error("mundo: segundos_por_tick debe ser un número positivo (2.5)")
+        if mundo.get("unidad_grano") != "kg":
+            error("mundo: unidad_grano debe ser 'kg' (2.5)")
 
     catalogo: dict[str, dict] = {}
     agentes = trace.get("agentes")

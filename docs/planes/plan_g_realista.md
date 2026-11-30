@@ -119,16 +119,12 @@ El proyecto personal simcosecha (repo aparte, no se mezcla con este) ya resolvi�
 - **Rendimiento por celda** = media × área de la celda × (1 + variación espacial). La variación es un campo suavizado con semilla (ruido gaussiano filtrado con numpy) y CV 10 % (supuesto, como en simcosecha). Así las seeds varían por el campo y no solo por el ruido de los mensajes.
 - **Por qué no `float`:** obligaría a cambiar todas las comparaciones de capacidad, y la conservación del grano dejaría de ser exacta.
 
-**D4. Combustible por tiempo y carga del motor (ASABE D497).**
-- Litros por tick = `(0.22 + 0.096 / X) × P × X × segundos_por_tick / 3600`, con X la carga del motor según el estado:
-  - cosechando: 0.75;
-  - en traslado: 0.40;
-  - carro vacío: 26 / 302 (DLG);
-  - carro cargado: 160 / 302 (DLG);
-  - ralentí: 8 L/h fijo.
-- Tanques reales: 950 L y 651 L.
-- Va en una sección nueva: `combustible.modelo = "asabe"`. Por defecto sigue `"por_celda"`, el de hoy.
-- Prueba: el 8R en transporte pesado contra la medición del DLG (±20 %).
+**D4. Combustible por tiempo y estado (cambiado al implementar, ver `docs/decisiones.md`).**
+- Litros por tick = L/h del estado × segundos_por_tick / 3600.
+- **Carro:** las mediciones del DLG del 8R 410 (cargado 76.3 L/h, vacío 23.4 L/h).
+- **Cosechadora:** potencia × carga del motor × consumo específico (supuesto de 240 g/kWh). Da 64.6 L/h cosechando y 34.5 L/h en traslado.
+- **Ralentí:** 8 L/h. **Tanques:** 950 y 651 L.
+- **No se usa ASABE D497:** no se pudo verificar la norma.
 
 **D5. Movimiento con k ticks por celda.**
 - `rutas.bfs_tiempo` y `rutas.astar_rumbo_tiempo` reciben `ticks_por_paso` (1 por defecto, el comportamiento de hoy).
@@ -308,8 +304,9 @@ El validador agrega **R15**: entre dos cambios de celda de un agente pasan al me
 | Paso | Estado | PR |
 |---|---|---|
 | R0–R1 | Hecho | #48 |
-| R2 | Hecho (R15 en `verificar_terreno`, no en el validador; `real` exige hileras) | este PR |
-| R3–R7 | Pendiente | — |
+| R2 | Hecho (R15 en `verificar_terreno`, no en el validador; `real` exige hileras) | #49 |
+| R3–R5 | Hecho (sin ASABE: DLG medido y supuesto para la cosechadora; trace 2.5; métricas en h, t, L y ha/h) | siguiente PR |
+| R6–R7 | Pendiente | — |
 
 ## 10. Revisión del plan
 

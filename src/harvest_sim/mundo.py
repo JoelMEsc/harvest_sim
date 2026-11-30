@@ -204,10 +204,31 @@ class Mundo:
         rango = self.config.incertidumbre["rendimiento"]
         minimo, maximo = rango["minimo"], rango["maximo"]
         orden = sorted(self._celdas_campo, key=lambda c: (c[1], c[0]))
+        real = getattr(self.config, "real", None)
+        if real is not None:
+            return self._mapa_de_rendimiento(orden, real["rendimiento"])
         if minimo == maximo:
             return {celda: minimo for celda in orden}
         azar = self.azar("rendimiento")
         return {celda: azar.randint(minimo, maximo) for celda in orden}
+
+    def _mapa_de_rendimiento(self, orden: list[Celda], parametros: dict) -> dict[Celda, int]:
+        """G realista (R3): kg por celda con variación espacial. Ruido gaussiano por celda (generador
+        «rendimiento» de la seed), suavizado con 3 pasadas de un promedio de caja de radio `correlacion_celdas`
+        sobre las celdas del campo (≈ filtro gaussiano), normalizado a media 0 y desviación 1, y llevado a
+        media_kg · (1 + cv · z). Mismo seed, mismo mapa; mínimo 1 kg por celda."""
+        azar = self.azar("rendimiento")
+        z = {c: azar.gauss(0.0, 1.0) for c in orden}
+        r = parametros["correlacion_celdas"]
+        for _ in range(3):
+            z = {c: sum(z[v] for v in ((c[0] + dx, c[1] + dy) for dx in range(-r, r + 1) for dy in range(-r, r + 1))
+                        if v in z) / sum(1 for dx in range(-r, r + 1) for dy in range(-r, r + 1)
+                                         if (c[0] + dx, c[1] + dy) in z)
+                 for c in orden}
+        media = sum(z.values()) / len(z)
+        desviacion = (sum((v - media) ** 2 for v in z.values()) / len(z)) ** 0.5 or 1.0
+        m, cv = parametros["media_kg"], parametros["cv"]
+        return {c: max(1, round(m * (1 + cv * (z[c] - media) / desviacion))) for c in orden}
 
     def rendimiento(self, celda: Celda) -> int:
         """Grano que da la celda (0 fuera del campo)."""
@@ -638,6 +659,15 @@ class Mundo:
         """Litros estimados para recorrer `celdas` y estar `ticks_encendido` ticks quieto con el motor
         encendido (los agentes lo usan para respetar la reserva, §9)."""
         comb = self.config.combustible
+        real = getattr(self.config, "real", None)
+        if real is not None:
+            # R4: en tiempo real; moverse con la carga más pesada (cosechadora en traslado, carro cargado)
+            tipo = self._tipo(agent_id)
+            lph = real["litros_por_hora"][tipo]
+            modo = "traslado" if tipo == "cosechadora" else "cargado"
+            k = real["ticks_por_celda"][tipo][modo]
+            horas = real["segundos_por_tick"] / 3600
+            return celdas * k * horas * lph[modo] + ticks_encendido * horas * lph["ralenti"]
         return (celdas * comb[f"consumo_por_celda_{self._tipo(agent_id)}"]
                 + ticks_encendido * comb["consumo_por_tick_encendido"])
 
@@ -666,14 +696,19 @@ class Mundo:
             return
         comb = self.config.combustible
         estado = _texto(agente.estado)
-        if se_movio:
+        real = getattr(self.config, "real", None)
+        if real is not None:
+            self._consumir_real(agente, estado, se_movio, desde, real)
+        elif se_movio:
             gasto = comb[f"consumo_por_celda_{self._tipo(agente.agent_id)}"] * \
                 self.factor_pendiente(desde, agente.posicion)
         elif estado not in APAGADO:
             gasto = comb["consumo_por_tick_encendido"]
         else:
             gasto = 0.0
-        nivel = round(agente.combustible - gasto, 2)
+        if real is not None:
+            gasto = 0.0  # ya se descontó en _consumir_real
+        nivel = round(agente.combustible - gasto, 4 if real is not None else 2)
         if nivel <= 0:
             if nivel < 0 or gasto:
                 registrador.warning("%s se quedó sin combustible (revisa la configuración)", agente.agent_id)
@@ -692,6 +727,33 @@ class Mundo:
                 "cantidad": cantidad,
                 "nivel": agente.combustible,
             })
+
+    def modo_de_consumo(self, agente, estado: str) -> str | None:
+        """R4: con qué consumo va el agente en este estado (None = motor apagado).
+        Cosechadora: cosecha; traslado (también al transferir: el sinfín); ralentí llena esperando.
+        Carro: cargado o vacío al moverse y en la descarga en marcha; vacío al descargar en la bodega (el
+        sinfín por la toma de fuerza, supuesto); ralentí esperando la transferencia."""
+        if estado in APAGADO:
+            return None
+        if self._tipo(agente.agent_id) == "cosechadora":
+            if estado == "COSECHANDO":
+                return "cosecha"
+            return "ralenti" if estado == "LLENA_ESPERANDO" else "traslado"
+        if estado == "ESPERANDO_TRANSFERENCIA":
+            return "ralenti"
+        if estado == "DESCARGANDO":
+            return "vacio"
+        return "cargado" if agente.carga > 0 else "vacio"
+
+    def _consumir_real(self, agente, estado: str, se_movio: bool, desde: Celda | None, real: dict) -> None:
+        """R4: litros de este tick = L/h del modo × segundos_por_tick / 3600 (× factor de pendiente si subió)."""
+        modo = self.modo_de_consumo(agente, estado)
+        if modo is None:
+            return
+        litros = real["litros_por_hora"][self._tipo(agente.agent_id)][modo] * real["segundos_por_tick"] / 3600
+        if se_movio:
+            litros *= self.factor_pendiente(desde, agente.posicion)
+        agente.combustible = round(agente.combustible - litros, 4)
 
     # ------------------------------------------------------------------ eventos
 
@@ -738,6 +800,10 @@ class Mundo:
             # 2.4: cabecera y pasadas (tramos de fila a lo largo de las hileras) para el visor y Unity
             descripcion["cabecera"] = [list(c) for c in sorted(self.cabecera, key=lambda c: (c[1], c[0]))]
             descripcion["pasadas"] = sorted([p.x0, p.y, p.x1] for r in self._coberturas.values() for p in r.pasadas)
+        real = getattr(self.config, "real", None)
+        if real is not None:  # 2.5: el reloj y la unidad del grano, para métricas en horas y kg y para Unity
+            descripcion["segundos_por_tick"] = real["segundos_por_tick"]
+            descripcion["unidad_grano"] = "kg"
         if any(v != self.grano_por_celda for v in self._rendimiento.values()):
             descripcion["rendimiento"] = [
                 [self._rendimiento.get((x, y), 0) for x in range(self.ancho)] for y in range(self.alto)

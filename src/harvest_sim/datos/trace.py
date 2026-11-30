@@ -14,7 +14,8 @@ import json
 from pathlib import Path
 
 from .formato import (CAMPOS_AGENTE, CAMPOS_MUNDO_23, CAMPOS_MUNDO_24, CATEGORIA, CLASE_AGENTE, CLASE_CELDAS,
-                      CLASE_REGISTRO, SCHEMA_VERSION, SCHEMA_VERSION_HILERAS, SCHEMA_VERSION_MAPA)
+                      CLASE_REGISTRO, SCHEMA_VERSION, SCHEMA_VERSION_HILERAS, SCHEMA_VERSION_MAPA,
+                      SCHEMA_VERSION_REAL, CAMPOS_MUNDO_25)
 
 _AUSENTE = object()
 
@@ -115,7 +116,9 @@ class TraceBuilder:
         if self._ultimo_tick is None:
             raise ValueError("no hay ticks: llama a agregar_tick antes de construir")
         # 2.3 solo si el mundo trae mapa: sin él, el trace es 2.2 byte a byte igual que antes
-        if any(c in self._mundo for c in CAMPOS_MUNDO_24):
+        if any(c in self._mundo for c in CAMPOS_MUNDO_25):
+            version = SCHEMA_VERSION_REAL
+        elif any(c in self._mundo for c in CAMPOS_MUNDO_24):
             version = SCHEMA_VERSION_HILERAS
         elif any(c in self._mundo for c in CAMPOS_MUNDO_23):
             version = SCHEMA_VERSION_MAPA

@@ -425,3 +425,43 @@ Formato por entrada:
 - **Por qué se descartó:**
   - El estado del BFS crecería ×k con un horizonte 5 veces más largo.
   - Si se espera en el agente sin avisar al planificador, las reservas dirían que llega antes de lo que llega, y los demás planearían alrededor de algo falso.
+
+## 2026-11-30 — G realista R3–R4: mapa de rendimiento en kg y combustible por tiempo
+- **Estado:** DECIDIDO.
+- **Decisión:**
+  1. **R3, rendimiento.** El grano está en kg (1 unidad = 1 kg). Con `real`, el rendimiento de cada celda sale de un campo espacial con semilla:
+     - ruido gaussiano por celda, del generador «rendimiento»;
+     - 3 pasadas de un promedio de caja de radio 3 celdas (36 m, supuesto de la ficha del cultivo);
+     - normalizado y llevado a 4.5 t/ha con CV de 10 %.
+
+     Resultado: 114.8 t, CV de 0.10 y manchas (las celdas vecinas se parecen más que las lejanas). Las seeds varían. Va en Python puro, sin numpy (no está en `requirements.txt`).
+  2. **R4, combustible por tiempo según el estado** (L/h × segundos por tick):
+     - **Carro:** las mediciones del DLG del 8R 410, verificadas: cargado 76.3 L/h (transporte pesado), vacío 23.4 L/h (ligero).
+     - **Cosechadora:** potencia × carga del motor × consumo específico, que es un **supuesto** de 240 g/kWh. Da 64.6 L/h cosechando y 34.5 L/h en traslado o transfiriendo (el sinfín).
+     - **Ralentí:** 8 L/h, supuesto.
+     - **Tanques:** salen de las fichas (950 y 651 L).
+
+     G real con `anticipada_plus` gasta 384 L, unos 15 L/ha, dentro del orden de magnitud de la cosecha de maíz.
+- **Cambio respecto al plan (D4):** no se usa la ecuación de ASABE D497. No se pudo verificar la norma ni su forma exacta, y citarla sin comprobarla sería presentar un dato como verificado. Se usa lo medido (DLG) y un supuesto explícito para la cosechadora, que entra al análisis de sensibilidad.
+- **Alternativa considerada:** la ecuación de ASABE D497 tal como la usó el proyecto personal; numpy o gstools para el campo de rendimiento.
+- **Por qué se descartó:** la ecuación no se pudo verificar; numpy y gstools serían una dependencia directa nueva solo para 1772 celdas.
+
+## 2026-11-30 — G realista R5: trace 2.5, métricas en unidades reales y sensibilidad
+- **Estado:** DECIDIDO.
+- **Decisión:**
+  1. **Trace 2.5** (solo agrega campos a la 2.4): `mundo.segundos_por_tick` y `mundo.unidad_grano = "kg"`. `config.real` lleva las fichas resueltas con el origen de cada dato y las fuentes citadas. El validador exige los dos campos en 2.5, y el visor y el dashboard la aceptan.
+  2. **Métricas en unidades reales** (solo con 2.5; las corridas de siempre no cambian):
+     - `tiempo_completacion_h` y `tiempo_ocioso_total_h`;
+     - `toneladas_entregadas` y `hectareas`;
+     - `ha_por_hora` y `ha_por_hora_por_cosechadora`;
+     - `litros_por_ha` y `litros_por_tonelada`.
+
+     `eficiencia_campo` se multiplica por k de cosecha: con ticks de 1.44 s, una celda cuesta 5 ticks y el máximo ya no es una celda por tick (daba 12 %; es 66 %).
+  3. **`real.factores = {rol: {campo: multiplicador}}`** para el análisis de sensibilidad; el origen del dato queda anotado con el factor. Con ticks de 1.44 s las velocidades solo pueden ser 30/k km/h, así que la sensibilidad de la velocidad del carro compara 15/10 contra 10/7.5 km/h, no ±20 % (que redondea a lo mismo).
+  4. **Experimentos:**
+     - `g_real_estrategias` (4 estrategias × descarga en marcha × 20 seeds);
+     - `g_real_sens_rendimiento` (3, 4.5 y 6 t/ha);
+     - `g_real_sens_carro`.
+- **Hallazgo para RF:** con 3 cosechadoras G real tarda lo mismo que con 2 (2.80 h). Las zonas se reparten por lote completo y el lote C (919 celdas) sigue siendo de una sola cosechadora; el lote grande solo se parte si hay más cosechadoras que lotes. RF necesita un reparto balanceado (partir los lotes en bandas según el número de cosechadoras); si no, recomendaría flotas por un artefacto del reparto, no por la economía.
+- **Alternativa considerada:** escribir 2.4 con los campos nuevos; métricas en unidades reales para todos los traces.
+- **Por qué se descartó:** un consumidor 2.4 no sabría que el tick ya no vale ~7.2 s; las métricas de A–G no deben cambiar.

@@ -154,3 +154,113 @@ def test_g_real_termina_valida_y_respeta_las_velocidades(corrida_g_real):
     assert (r["r12"], r["r13_carros"], r["r15"], r["colisiones"], r["bloqueos"]) == (0, 0, 0, 0, 0)
     assert corrida_g_real["meta"]["total_ticks"] * 1.44 < 8 * 3600
     assert corrida_g_real["config"]["real"]["ticks_por_celda"]["carro"]["vacio"] == 2
+
+
+# ---------------------------------------------------------------- R3: grano en kg con mapa de rendimiento
+
+def _mundo_real(tmp_path, seed=0):
+    return Mundo(cargar_config(_escenario(tmp_path, seed=seed)))
+
+
+def test_mapa_de_rendimiento_total_media_y_variacion(tmp_path):
+    import statistics
+    m = _mundo_real(tmp_path)
+    valores = list(m._rendimiento.values())
+    hectareas = len(valores) * 144 / 1e4
+    assert sum(valores) == pytest.approx(4500 * hectareas, rel=0.01)        # 4.5 t/ha × 25.5 ha ≈ 114.8 t
+    assert statistics.pstdev(valores) / statistics.mean(valores) == pytest.approx(0.10, abs=0.01)
+    assert m.grano_total == sum(valores)
+
+
+def test_mapa_de_rendimiento_por_seed(tmp_path):
+    a, b = _mundo_real(tmp_path, 0)._rendimiento, _mundo_real(tmp_path, 0)._rendimiento
+    assert a == b
+    assert _mundo_real(tmp_path, 1)._rendimiento != a
+
+
+def test_mapa_de_rendimiento_tiene_correlacion_espacial(tmp_path):
+    """Las celdas vecinas se parecen más que las lejanas (manchas de ~36 m), no es ruido celda por celda."""
+    m = _mundo_real(tmp_path)._rendimiento
+    def dif(dx):
+        pares = [(m[c], m[(c[0] + dx, c[1])]) for c in m if (c[0] + dx, c[1]) in m]
+        return sum(abs(x - y) for x, y in pares) / len(pares)
+    assert dif(1) < 0.6 * dif(15)
+
+
+def test_sin_real_el_rendimiento_no_cambia():
+    m = Mundo(cargar_config(RAIZ / "config" / "escenario_g.json"))
+    assert set(m._rendimiento.values()) == {1}
+
+
+# ---------------------------------------------------------------- R4: combustible en litros por tiempo
+
+def test_litros_por_hora_y_tanques():
+    r = resolver_real(dict(REAL), 12.0)
+    lph = r["litros_por_hora"]
+    # cosechadora: 402 hp × 0.75 × 240 g/kWh / 0.835 kg/L ≈ 64.6 L/h; carro: mediciones del DLG
+    assert lph["cosechadora"]["cosecha"] == pytest.approx(64.6, abs=0.1)
+    assert lph["cosechadora"]["traslado"] == pytest.approx(34.5, abs=0.1)
+    assert (lph["carro"]["cargado"], lph["carro"]["vacio"]) == pytest.approx((76.3, 23.4), abs=0.1)
+    assert lph["cosechadora"]["ralenti"] == lph["carro"]["ralenti"] == pytest.approx(8.0)
+    assert r["tanques_l"] == {"cosechadora": 950.0, "carro": 651.0}
+
+
+def test_con_real_los_tanques_salen_de_las_fichas(tmp_path):
+    c = cargar_config(_escenario(tmp_path))
+    assert (c.combustible["tanque_cosechadora"], c.combustible["tanque_carro"]) == (950.0, 651.0)
+    with pytest.raises(ValueError, match="tanques salen de las fichas"):
+        cargar_config(_escenario(tmp_path, combustible={"tanque_carro": 100}))
+
+
+def test_consumo_por_tick_segun_el_estado(tmp_path):
+    from types import SimpleNamespace
+    m = _mundo_real(tmp_path)
+    cos = SimpleNamespace(agent_id="cosechadora_1", carga=0, combustible=950.0, tanque=950.0, posicion=(5, 5))
+    carro = SimpleNamespace(agent_id="carro_1", carga=1000, combustible=651.0, tanque=651.0, posicion=(5, 6))
+    por_tick = 1.44 / 3600
+    m._consumir_real(cos, "COSECHANDO", False, None, m.config.real)
+    assert 950.0 - cos.combustible == pytest.approx(64.621 * por_tick, abs=1e-4)
+    m._consumir_real(carro, "YENDO_A_BODEGA", False, None, m.config.real)
+    assert 651.0 - carro.combustible == pytest.approx(76.263 * por_tick, abs=1e-4)
+    assert m.modo_de_consumo(carro, "ESPERANDO_TRANSFERENCIA") == "ralenti"
+    assert m.modo_de_consumo(cos, "EN_BASE") is None
+
+
+def test_g_real_gasta_lo_de_una_cosecha_de_maiz(corrida_g_real):
+    """Orden de magnitud: la cosecha de maíz con cosechadora gasta del orden de 15–20 L/ha; aquí, 10–25 L/ha."""
+    litros = corrida_g_real["metricas"]["combustible_usado"]
+    hectareas = 1772 * 144 / 1e4
+    assert 10 <= litros / hectareas <= 25
+
+
+# ---------------------------------------------------------------- R5: trace 2.5, métricas reales y factores
+
+def test_trace_2_5_y_metricas_en_unidades_reales(corrida_g_real):
+    t, m = corrida_g_real, corrida_g_real["metricas"]
+    assert t["schema_version"] == "2.5"
+    assert t["mundo"]["segundos_por_tick"] == 1.44 and t["mundo"]["unidad_grano"] == "kg"
+    assert m["tiempo_completacion_h"] == pytest.approx(t["meta"]["total_ticks"] * 1.44 / 3600, abs=1e-3)
+    assert m["toneladas_entregadas"] == pytest.approx(m["grano_total_entregado"] / 1000, abs=1e-3)
+    assert m["hectareas"] == pytest.approx(25.52, abs=0.01)
+    assert 3 <= m["ha_por_hora_por_cosechadora"] <= 8                      # contraste del plan
+    assert 0 < m["eficiencia_campo"] <= 100                                  # corregida por k
+
+
+def test_2_5_sin_segundos_por_tick_no_valida(corrida_g_real):
+    import copy
+    from harvest_sim.datos import validar_trace
+    malo = copy.deepcopy(corrida_g_real)
+    del malo["mundo"]["segundos_por_tick"]
+    assert any("segundos_por_tick" in e for e in validar_trace(malo))
+    malo = copy.deepcopy(corrida_g_real)
+    malo["schema_version"] = "2.4"
+    assert any("2.5" in e for e in validar_trace(malo))
+
+
+def test_factores_de_sensibilidad():
+    r = resolver_real(dict(REAL, factores={"carro": {"velocidad_vacio": 2 / 3}, "cultivo": {"rendimiento": 4 / 3}}), 12.0)
+    assert r["ticks_por_celda"]["carro"]["vacio"] == 3                       # 15 → 10 km/h
+    assert r["rendimiento"]["media_kg"] == pytest.approx(0.6 * 144)          # 4.5 → 6 t/ha
+    assert r["fichas"]["carro"]["origen"]["velocidad_vacio"]["factor"] == pytest.approx(2 / 3)
+    with pytest.raises(ValueError, match="campo 'color'"):
+        resolver_real(dict(REAL, factores={"carro": {"color": 2}}), 12.0)

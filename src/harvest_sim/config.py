@@ -274,6 +274,12 @@ def cargar_config(ruta: str | Path) -> Config:
         real = resolver_real(datos["real"], datos["mapa"]["tamano_celda_m"])
         for clave in derivados:
             datos[clave] = real[clave]
+        # R4: los tanques salen de las fichas (950 y 651 L); el resto de la sección combustible sigue opcional
+        comb = dict(datos.get("combustible") or {})
+        if "tanque_cosechadora" in comb or "tanque_carro" in comb:
+            raise ValueError("config: con real, los tanques salen de las fichas de máquinas (quítalos de combustible)")
+        comb.update(tanque_cosechadora=real["tanques_l"]["cosechadora"], tanque_carro=real["tanques_l"]["carro"])
+        datos["combustible"] = comb
         datos["real"] = real
 
     # verificar que estén los campos obligatorios y ninguno desconocido
