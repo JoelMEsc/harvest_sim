@@ -153,3 +153,11 @@
   - En Unity, EditMode 84/84.
   - `Placa_Agente.mat` sigue modificado localmente (el cambio automático de TMP); no se subió ni se descartó.
   - Posible siguiente: reentrenar M1 con descarga en marcha. Después, M2 (equilibrio de Nash).
+- **2026-11-30, cierre antes de M2:**
+  - Revisión de los dos repos: 786 pruebas y Unity EditMode 84/84 en verde; los números de G de `docs/estado_y_pendientes.md` se reproducen (su «ocio» es `tiempo_ocioso_total`).
+  - La hoja de ruta (`docs/plan_terreno.md`) se corrigió y ahora incluye el cierre K1–K5.
+  - **K1:** `tests/test_regresion_g.py` y `tools/generar_regresion_g.py` (3 corridas de G, ~35 s, huella de todos los ticks).
+  - Los traces de G y D de Unity estaban viejos:
+    - `terreno/escenario_g__anticipada_plus` cambiaba de ruta desde el tick 641, con los mismos totales;
+    - en los demás, solo faltaban llaves nuevas de `politica` y métricas nuevas.
+    - Se regeneraron todos.

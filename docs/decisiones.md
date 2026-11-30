@@ -331,3 +331,19 @@ Formato por entrada:
   - al vaciarse ella, o llenarse el carro, se envía `TRANSFERENCIA_TERMINADA` como siempre.
   - **Alternativa descartada:** carro detrás de la cosechadora en la misma fila. Así no está a su lado para recibir, y el sinfín de una cosechadora real descarga hacia un costado.
 
+
+## 2026-11-30 — Regresión del campo real (G): línea base que se regenera a propósito
+- **Estado:** DECIDIDO (K1 del cierre antes de M2, `docs/plan_terreno.md`).
+- **Decisión:**
+  1. `tests/test_regresion_g.py` congela `escenario_g`, `escenario_g_hileras` y `escenario_g_en_marcha` con `anticipada_plus` (seed de la config).
+  2. Por corrida se guardan las métricas escalares y una **huella**: el SHA-256 de los checksums de todos los ticks, en orden. Así se detecta un cambio de trayectoria aunque los totales no cambien.
+  3. El fixture `tests/fixtures/regresion_g.json` lo escribe `tools/generar_regresion_g.py`. Si un PR cambia G a propósito, se regenera con esa herramienta, el PR explica por qué y se regeneran los traces de G de Unity.
+- **Alternativa considerada:**
+  - agregar G a `tests/test_regresion.py`;
+  - congelar solo los totales (ticks y ocio);
+  - reutilizar la corrida de `test_terreno_integracion.py`.
+- **Por qué se descartó:**
+  - **La regresión de v0.1 es otra cosa:** congela el código de una etiqueta y no se regenera nunca; mezclarlas confundiría cuál se puede regenerar.
+  - **Los totales no bastan:** el trace de G que tenía Unity (25 nov) daba los mismos 1463 ticks y el mismo ocio, pero su ruta cambiaba desde el tick 641 sin que ninguna prueba lo detectara.
+  - **No hace falta reutilizar corridas:** las tres cuestan ~35 s en total (medido), poco frente a los ~4 min del CI.
+- **Verificado:** la huella es la misma en procesos distintos y con otro `PYTHONHASHSEED`.
