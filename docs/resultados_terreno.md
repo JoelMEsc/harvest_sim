@@ -126,4 +126,4 @@ Diferencia de **sin R13 contra con R13**. Positivo significa que, sin R13, sube.
 - **G es determinista:** las 20 seeds son idénticas. Para intervalos de confianza reales está `escenario_g_incertidumbre` (sección «G con incertidumbre»). M1 todavía no se evalúa con incertidumbre en G.
 - **El DEM es un modelo de superficie (DSM):** incluye árboles y construcciones. Dentro del campo el efecto es menor, pero en la orilla sobreestima la pendiente.
 - **La compactación cuenta metros, no peso:** no distingue un carro lleno de uno vacío ni el número de pasadas sobre la misma celda.
-- **Unity PlayMode no se corrió en batch:** solo se corrió EditMode. La panorámica de la captura en batch sale negra también con traces 2.2.
+- **Unity PlayMode** ya se corre en batch: 13/13 desde el 30 de noviembre de 2026. La panorámica negra de la captura en batch era el primer render, que dejaba en negro el terreno, el pasto y el maíz; se corrigió con renders de calentamiento (Unity #12).

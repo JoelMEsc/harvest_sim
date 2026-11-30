@@ -169,3 +169,8 @@
   - **K2:** tablas reentrenadas en `escenario_g_en_marcha` (15 min por algoritmo).
     - Sin incertidumbre: SARSA 160 de ocio y 1827 ticks; contra anticipada, −58 % de ocio (IC 0, una sola corrida real).
     - Con incertidumbre (`m1_despacho_en_marcha_incertidumbre`): SARSA −26.4 % ± 7.6 % de ocio y −6.4 % de tiempo. Es la cifra honesta.
+  - **K4 (Unity #12):**
+    - PlayMode 13/13, la primera vez que se corre.
+    - La panorámica negra era el primer render en batch: terreno, pasto y maíz en negro (brillo 7 de 255). Se corrigió con `WarmUp` (3 renders descartados): ahora da 122 y las demás tomas no cambian.
+    - Las pruebas de Unity dejan dos archivos de ruido: `Placa_Agente.mat` y el atlas dinámico de `LiberationSans SDF - Fallback.asset`. Se restauran con git.
+  - **Sigue K5** (`development` → `main`): es la entrega y se confirma con Joel.
