@@ -75,6 +75,8 @@ python tools/kml_a_mapa.py --figura                                             
 - Con hileras reales la cosecha tarda 29–35 % más, pero sin cortar hileras, sin pisar cultivo y sin vueltas de radio 0.
 - La descarga en marcha (el carro recibe al lado mientras la cosechadora avanza) baja el ocio un 19–21 %.
 
+**G realista** (detalle en [`docs/resultados_g_real.md`](docs/resultados_g_real.md)): con máquinas reales (S7 700 y Kinze 1121 con 8R 410), cada dato con su fuente o su supuesto, la cosecha de El Pueblito tarda 2.84 h con `anticipada_plus` (3.10 h con la base), con 6 min de ocio, unos 15 L/ha de diésel y 4.5 ha/h por cosechadora. El supuesto que más pesa es la velocidad del carro vacío: a 10 km/h en lugar de 15, el ocio se multiplica por 2.5.
+
 **Despacho aprendido M1** (detalle en [`docs/resultados_mejoras.md`](docs/resultados_mejoras.md)):
 - SARSA baja el ocio un 37 % contra el umbral fijo en G por celdas.
 - Reentrenado con descarga en marcha y evaluado con incertidumbre que no vio al entrenar, baja el ocio un 26 % (±7.6 %) y el tiempo un 6 %.
@@ -120,7 +122,8 @@ python -m harvest_sim.cli ──► simulacion.ejecutar
   - A–F escriben el formato **2.2**.
   - G, que trae mapa, escribe el **2.3**: caminos, fuera de campo, lotes, relieve y formas reales.
   - Con `politica.movimiento = "hileras"` escribe el **2.4**: cabecera, pasadas y la curva de cada vuelta (`TRAYECTORIA`).
-  - El validador acepta de 2.1 a 2.4. Cada versión solo agrega campos a la anterior.
+  - Con la sección `real` (G realista) escribe el **2.5**: `segundos_por_tick` y grano en kg.
+  - El validador acepta de 2.1 a 2.5. Cada versión solo agrega campos a la anterior.
 - **Reglas R1–R14.** Dentro del mapa, un paso por tick, nunca dos agentes en la misma celda, transferencia solo entre vecinos, conservación del grano, obstáculos (R10), combustible nunca negativo (R11), nadie fuera del predio (R12), carros fuera del cultivo en pie (R13) y, con hileras, entrar a una pasada solo de frente (R14). Las pruebas de mundo y de integración las verifican en cada tick de las corridas reales.
 
 El detalle está en las especificaciones ([primera entrega](docs/especificacion_primera_entrega.md), [segunda entrega](docs/especificacion_segunda_entrega.md) y [terreno](docs/especificacion_terreno.md)) y en [`docs/ontologia.md`](docs/ontologia.md).

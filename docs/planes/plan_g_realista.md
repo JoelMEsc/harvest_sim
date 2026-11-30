@@ -1,6 +1,6 @@
 # Plan: escenario G realista (máquinas reales, tiempo real y unidades físicas)
 
-> **Estado: decidido, pendiente de implementar (30 de noviembre de 2026).** Decisiones de Joel en §8. Va antes de M2 en la hoja de ruta (`docs/plan_terreno.md`). Nada de A–F ni de las variantes de G que ya existen cambia: todo entra en un escenario nuevo, `escenario_g_real`, y detrás de secciones opcionales de la configuración.
+> **Estado: hecho (30 de noviembre de 2026).** Decisiones de Joel en §8; resultados en `docs/resultados_g_real.md`. Va antes de M2 en la hoja de ruta (`docs/plan_terreno.md`). Nada de A–F ni de las variantes de G que ya existen cambia: todo entra en un escenario nuevo, `escenario_g_real`, y detrás de secciones opcionales de la configuración.
 
 ## 1. Objetivo y «listo cuando»
 
@@ -305,8 +305,9 @@ El validador agrega **R15**: entre dos cambios de celda de un agente pasan al me
 |---|---|---|
 | R0–R1 | Hecho | #48 |
 | R2 | Hecho (R15 en `verificar_terreno`, no en el validador; `real` exige hileras) | #49 |
-| R3–R5 | Hecho (sin ASABE: DLG medido y supuesto para la cosechadora; trace 2.5; métricas en h, t, L y ha/h) | siguiente PR |
-| R6–R7 | Pendiente | — |
+| R3–R5 | Hecho (sin ASABE: DLG medido y supuesto para la cosechadora; trace 2.5; métricas en h, t, L y ha/h) | #50 |
+| R6 | Hecho (`CellSpans`, reloj, toneladas; EditMode 90/90, PlayMode 13/13) | Unity #14 |
+| R7 | Hecho (resultados, sensibilidad; atasco de la descarga en marcha corregido) | PR de R7 |
 
 ## 10. Revisión del plan
 

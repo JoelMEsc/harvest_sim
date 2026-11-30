@@ -465,3 +465,16 @@ Formato por entrada:
 - **Hallazgo para RF:** con 3 cosechadoras G real tarda lo mismo que con 2 (2.80 h). Las zonas se reparten por lote completo y el lote C (919 celdas) sigue siendo de una sola cosechadora; el lote grande solo se parte si hay más cosechadoras que lotes. RF necesita un reparto balanceado (partir los lotes en bandas según el número de cosechadoras); si no, recomendaría flotas por un artefacto del reparto, no por la economía.
 - **Alternativa considerada:** escribir 2.4 con los campos nuevos; métricas en unidades reales para todos los traces.
 - **Por qué se descartó:** un consumidor 2.4 no sabría que el tick ya no vale ~7.2 s; las métricas de A–G no deben cambiar.
+
+## 2026-11-30 — G realista R7: la cita de la descarga en marcha no puede estar en el paso del traslado
+- **Estado:** DECIDIDO.
+- **Decisión:** con `real`, la celda de cita del carro para la descarga en marcha excluye las celdas que la cosechadora necesita para su traslado (`mundo.paso_de`).
+- **Caso:** en G realista con descarga en marcha, las seeds 7–9 de `anticipada` y `anticipada_plus` llegaban a las 8 h (89 % entregado).
+  - La cita del carro quedaba en el camino de la cosechadora, que se trasladaba a su siguiente pasada sin estar llena.
+  - Ella esperaba a que el carro se quitara, y él, en `ESPERANDO_TRANSFERENCIA`, esperaba a que ella se llenara.
+  - Con k ticks por celda ella llega más tarde de lo que estima la cita, y por eso apareció aquí.
+- **Sin `real` no cambia** (regresión de G en marcha). El defecto ahí es latente: no apareció en sus 80 corridas verificadas.
+- **Resultado:** 80/80 corridas sin fallas con descarga en marcha.
+- **Hallazgo:** con máquinas reales, la descarga en marcha termina 2.4 % antes, pero con +85 % de ocio y +17 % de diésel (el carro avanza cargado junto a la cosechadora). No es una mejora clara como en G con hileras. Detalle en `docs/resultados_g_real.md`.
+- **Alternativa considerada:** aplicar la corrección también sin `real`; quitar la descarga en marcha de G realista.
+- **Por qué se descartó:** aplicarla sin `real` cambiaría los resultados publicados de G en marcha sin que haya un caso que falle; quitar la descarga en marcha impediría medirla con máquinas reales.

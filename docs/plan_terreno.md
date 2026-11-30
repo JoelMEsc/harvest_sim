@@ -18,7 +18,7 @@
 | M1 | Q-learning y SARSA para el despacho | Hecho (`docs/resultados_mejoras.md`): SARSA −37 % de ocio en G; en Unity con placa y tarjeta por decisión (harvest-simu-visualization PR #6) |
 | H0–H8 | Hileras y rutas de la industria: cabeceras, pasadas paralelas, vueltas Dubins, A* con rumbo, trace 2.4, descarga en marcha (H6) y Unity sobre la trayectoria. Bandera `politica.movimiento` | Hecho (PR #34–#40; Unity #7, #8 y #10). Plan: `docs/planes/plan_hileras_y_rutas.md`; resultados: `docs/resultados_hileras.md` |
 | K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K2 hecho (tablas de `escenario_g_en_marcha`; SARSA −26 % de ocio con incertidumbre). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K4 hecho (Unity #12: PlayMode 13/13, panorámica arreglada). K5 pendiente (entrega) |
-| R0–R7 | **G realista:** máquinas reales con fuentes, tiempo real (ticks de 1.44 s y velocidad por máquina), grano en kg, combustible ASABE, trace 2.5 y Unity. Plan: `docs/planes/plan_g_realista.md` | Decidido; pendiente |
+| R0–R7 | **G realista:** máquinas reales con fuentes, tiempo real (ticks de 1.44 s y velocidad por máquina), grano en kg, combustible por tiempo (DLG del tractor y supuesto de la cosechadora), trace 2.5 y Unity. Plan: `docs/planes/plan_g_realista.md` | Hecho (#48–#50, R7; Unity #14). Resultados: `docs/resultados_g_real.md` |
 | RF | **Recomendación de flota por ganancia neta** (prioridad): la simulación dice cuántas cosechadoras y carros convienen | Pendiente (después de R0–R5) |
 | M2–M12 | Mejoras siguientes, en orden | Pendiente |
 
@@ -158,7 +158,7 @@ El plan detallado está en `docs/planes/plan_g_realista.md`:
 - **R0:** fichas de máquinas con fuente o supuesto en cada dato.
 - **R1–R2:** tiempo real y velocidad por máquina y estado.
 - **R3:** grano en kg con mapa de rendimiento.
-- **R4:** combustible ASABE D497.
+- **R4:** combustible por tiempo (DLG del tractor y supuesto de la cosechadora; sin ASABE D497, que no se pudo verificar).
 - **R5:** trace 2.5 y resultados en h, t, L y ha/h.
 - **R6:** Unity.
 - **R7:** resultados.
