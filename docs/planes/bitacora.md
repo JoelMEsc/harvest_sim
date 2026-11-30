@@ -161,3 +161,8 @@
     - `terreno/escenario_g__anticipada_plus` cambiaba de ruta desde el tick 641, con los mismos totales;
     - en los demás, solo faltaban llaves nuevas de `politica` y métricas nuevas.
     - Se regeneraron todos.
+  - **K3:** `escenario_g_incertidumbre` y su experimento.
+    - Con la seed 5 se atascaban las 4 estrategias: una cosechadora se llenaba sin acceso para carros.
+    - Corrección: punto de espera con `_retorno` y `RESTRICCION R13`. Prueba en `test_terreno_integracion.py`.
+    - Verificación: 4 configuraciones × 80 corridas sin fallas; G sin incertidumbre, idéntico.
+    - Resultado: anticipada_plus −41 % de ocio (IC ±2.5 %) contra la base.

@@ -22,7 +22,7 @@ from enum import Enum
 
 from . import rutas
 from .config import POLITICA_POR_DEFECTO
-from .datos.formato import COMBUSTIBLE_RESERVA, R14_HILERAS, R3_CELDA_OCUPADA, R9_BODEGA
+from .datos.formato import COMBUSTIBLE_RESERVA, R13_CULTIVO_EN_PIE, R14_HILERAS, R3_CELDA_OCUPADA, R9_BODEGA
 from .mensajes import Buzon, Mensaje, TipoMensaje
 from .mundo import Mundo, duracion_ticks
 
@@ -232,6 +232,10 @@ class Cosechadora:
                     self.estado = EstadoCosechadora.LLENA_ESPERANDO
                     if politica["asignacion"] == "subasta" and self.servicio is None and self.contratado is None:
                         self._llamar(tick, mundo, buzon)
+                    elif politica["asignacion"] == "directa":
+                        # en directa solo se llega aquí desde el punto de espera de R13: el LLENA no se ha enviado
+                        self._enviar(buzon, TipoMensaje.LLENA, self._carro_asignado(mundo), tick,
+                                     {"x": self.posicion[0], "y": self.posicion[1], "carga": self.carga})
                     return
                 self._cosechar_y_evaluar(tick, mundo, buzon, politica)
             return
@@ -272,6 +276,18 @@ class Cosechadora:
 
         ultima = self._siguiente >= len(self._camino)
         llena = ultima or not self._cabe(self._camino[self._siguiente], mundo)
+
+        espera = self._punto_de_espera(mundo) if llena else None
+        if espera is not None:
+            # R13: aquí no llega ningún carro (cultivo en pie, obstáculos o fuera de campo alrededor). Se traslada
+            # llena a la celda más cercana con acceso para carros y pide carro al llegar (ver YENDO_A_CAMPO).
+            mundo.registrar_restriccion(
+                self.agent_id, R13_CULTIVO_EN_PIE,
+                f"llena en {list(self.posicion)} sin acceso para carros: espera en {list(espera)}")
+            self._lleno_desde = tick
+            self._retorno = espera
+            self.estado = EstadoCosechadora.YENDO_A_CAMPO
+            return
 
         if politica["asignacion"] == "subasta":
             sin_servicio = self.servicio is None and self.contratado is None and not self._pendiente
@@ -406,6 +422,30 @@ class Cosechadora:
             # toda su ruta (en un camino o un pasillo de una celda bloquearía a cualquier distancia)
             return {destino} | set(ruta or [])
         return {destino} | set((ruta or [])[:2])
+
+    def _punto_de_espera(self, mundo: Mundo) -> Celda | None:
+        """R13: si la cosechadora llena está donde ningún carro puede llegar, la celda más cercana (por donde ella
+        puede andar) que tiene una vecina alcanzable por los carros desde la bodega. None si ya tiene acceso, si
+        R13 no está activa o si no hay ninguna (entonces espera donde está, como antes).
+
+        Pasa con rendimiento variable: la cosechadora rodea un obstáculo cruzando su cultivo en pie (su regla de
+        traslado) y se llena en una celda rodeada de obstáculos y cultivo; sin esto, el carro esperaba para
+        siempre a que se abriera un camino (G con incertidumbre, seed 5)."""
+        if not getattr(mundo, "respetar_cultivo", False) or not self._carros(mundo):
+            return None
+        para_carros = mundo.bloqueadas_para(self._carros(mundo)[0])
+        alcanzables = rutas.distancias(mundo.bodega, mundo.ancho, mundo.alto, para_carros)
+
+        def con_acceso(celda: Celda) -> bool:
+            return any(v in alcanzables for v in mundo.vecinos(celda))
+
+        if con_acceso(self.posicion):
+            return None
+        desde_aqui = rutas.distancias(self.posicion, mundo.ancho, mundo.alto, mundo.bloqueadas_fijas(self.agent_id))
+        candidatas = [c for c in desde_aqui if con_acceso(c)]
+        if not candidatas:
+            return None
+        return min(candidatas, key=lambda c: (desde_aqui[c], c[1], c[0]))
 
     def _cabe(self, celda: Celda, mundo: Mundo) -> bool:
         rendimiento = getattr(mundo, "rendimiento", None)

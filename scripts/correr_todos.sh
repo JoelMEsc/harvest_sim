@@ -83,6 +83,7 @@ else
     PROCESOS="$(python -c 'import os; print(max(1, (os.cpu_count() or 2) - 1))')"
     python tools/correr_experimento.py config/experimentos/estrategias.json --procesos "${PROCESOS}"
     python tools/correr_experimento.py config/experimentos/terreno_g_estrategias.json --procesos "${PROCESOS}"
+    python tools/correr_experimento.py config/experimentos/terreno_g_incertidumbre.json --procesos "${PROCESOS}"
 fi
 
 echo "==> [5/5] Exportando cuadros del visor y construyendo dashboard..."

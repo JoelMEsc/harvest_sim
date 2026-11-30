@@ -45,6 +45,32 @@ Se calcula desde el log, sin campos nuevos en el trace, y solo aparece cuando el
   - Recorre 744 m más de rastrojo, porque va directo a la siguiente cosechadora por el campo cosechado.
   - Para el dueño, la estrategia más rápida es también la que más compacta el suelo cosechado.
 
+## G con incertidumbre (K3)
+
+`config/escenario_g_incertidumbre.json` es G con la incertidumbre moderada de D:
+- rendimiento de 1 a 2 por celda;
+- duración extra de hasta 1 tick;
+- 10 % de mensajes con 1 tick de retraso.
+
+Experimento: `config/experimentos/terreno_g_incertidumbre.json` (4 estrategias × 20 seeds). Ahora las seeds sí varían y los IC 95 % son reales.
+
+| Estrategia | Completación (ticks) | Ocio total (ticks) | Contra base: ocio (IC 95 %) | Contra base: completación (IC 95 %) |
+|---|---|---|---|---|
+| base | 1925 ± 13 | 1034 ± 13 | — | — |
+| subasta | 1948 ± 13 | 1100 ± 13 | +6.3 % (+65 ± 10) | +1.2 % (+23 ± 10) |
+| anticipada | 1701 ± 12 | 631 ± 18 | −39.0 % (−403 ± 23) | −11.6 % (−224 ± 17) |
+| **anticipada_plus** | **1682 ± 15** | **607 ± 22** | **−41.3 % (−427 ± 26)** | **−12.6 % (−243 ± 21)** |
+
+![Estrategias en G con incertidumbre](figuras/terreno/g_incertidumbre_estrategias.png)
+
+- **El orden de las estrategias es el mismo que sin incertidumbre** y las diferencias contra la base son significativas: ninguno de los IC cruza 0.
+- **La ganancia del despacho anticipado baja:** −41 % de ocio, contra −55 % sin incertidumbre. Con rendimiento variable la cosechadora se llena antes de lo previsto, así que salir antes rinde menos.
+- **La subasta queda un poco peor que la base** (+6 % de ocio). Probablemente porque, con mensajes retrasados, la ronda de propuestas tarda más que el aviso directo (hipótesis, no medida).
+- **Atasco encontrado y corregido** (ver `docs/decisiones.md`, 2026-11-30). Con la seed 5, una cosechadora se llenaba en una celda rodeada de obstáculos y cultivo en pie, donde ningún carro podía llegar (R13), y las 4 estrategias llegaban a `max_ticks`. Ahora se traslada a la celda más cercana con acceso para carros y lo registra como `RESTRICCION R13`.
+- **Verificación:**
+  - `tools/verificar_terreno.py --escenario escenario_g_incertidumbre` da 80/80 corridas sin colisiones ni violaciones de R12 o R13;
+  - G, G con hileras y G con descarga en marcha (sin incertidumbre) dan los mismos números que antes.
+
 ## Relieve: factor de pendiente
 
 El consumo por celda se multiplica por `1 + f · pendiente` (solo en subida; `docs/especificacion_terreno.md` §8). El campo va de 1705 a 1716 m, con una pendiente media de 1.5 % y un p95 de 5.2 %.
@@ -97,7 +123,7 @@ Diferencia de **sin R13 contra con R13**. Positivo significa que, sin R13, sube.
 
 ## Limitaciones
 
-- **G es determinista:** las 20 seeds son idénticas. Falta una versión de G con incertidumbre (rendimiento variable y retrasos) para tener intervalos de confianza reales.
+- **G es determinista:** las 20 seeds son idénticas. Para intervalos de confianza reales está `escenario_g_incertidumbre` (sección «G con incertidumbre»). M1 todavía no se evalúa con incertidumbre en G.
 - **El DEM es un modelo de superficie (DSM):** incluye árboles y construcciones. Dentro del campo el efecto es menor, pero en la orilla sobreestima la pendiente.
 - **La compactación cuenta metros, no peso:** no distingue un carro lleno de uno vacío ni el número de pasadas sobre la misma celda.
 - **Unity PlayMode no se corrió en batch:** solo se corrió EditMode. La panorámica de la captura en batch sale negra también con traces 2.2.

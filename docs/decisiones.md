@@ -347,3 +347,27 @@ Formato por entrada:
   - **Los totales no bastan:** el trace de G que tenía Unity (25 nov) daba los mismos 1463 ticks y el mismo ocio, pero su ruta cambiaba desde el tick 641 sin que ninguna prueba lo detectara.
   - **No hace falta reutilizar corridas:** las tres cuestan ~35 s en total (medido), poco frente a los ~4 min del CI.
 - **Verificado:** la huella es la misma en procesos distintos y con otro `PYTHONHASHSEED`.
+
+## 2026-11-30 — G con incertidumbre: la cosechadora llena sin acceso para carros se traslada a un punto de espera
+- **Estado:** DECIDIDO (K3 del cierre antes de M2).
+- **Decisión:**
+  1. **Escenario nuevo** `config/escenario_g_incertidumbre.json`: G con la incertidumbre moderada de D (rendimiento 1–2, duración extra hasta 1 tick, 10 % de mensajes con 1 tick de retraso). Experimento: `config/experimentos/terreno_g_incertidumbre.json`.
+  2. **Corrección de un atasco que solo aparece con rendimiento variable:**
+     - Si una cosechadora se llena en una celda sin ninguna vecina alcanzable por los carros desde la bodega (`mundo.bloqueadas_para(carro)`, es decir, fijas + cultivo en pie), se traslada llena a la celda más cercana por donde ella puede andar que sí tenga esa vecina.
+     - Usa `_retorno`, el mismo mecanismo de la vuelta por combustible, y pide carro al llegar (en `directa` envía ahí el `LLENA`).
+     - Se registra como `RESTRICCION R13_cultivo_en_pie` («llena en … sin acceso para carros: espera en …»).
+     - No hay estados nuevos: el traslado es `YENDO_A_CAMPO`, como la vuelta por combustible.
+- **Caso:**
+  - Con la seed 5, `cosechadora_1` termina un tramo de fila cortado por un obstáculo y lo rodea cruzando su cultivo en pie (su regla de traslado). Luego se llena en [44, 37]: obstáculos al este y al sur, cultivo al oeste y al norte.
+  - El carro guardaba el `LLENA` y lo reintentaba cada tick. La otra cosechadora ya había terminado, así que nada liberaba camino y la corrida llegaba a `max_ticks`, con las 4 estrategias.
+  - Sin incertidumbre se quedaba en 119/120 y nunca pasaba.
+- **Alternativas consideradas:**
+  - dejar que el carro cruce cultivo en pie como último recurso;
+  - que la cosechadora no coseche una celda que la llenaría sin acceso;
+  - un estado nuevo `REUBICANDOSE`.
+- **Por qué se descartaron:**
+  - R13 es estricta para los carros (decisión del terreno).
+  - La cosechadora no conoce el rendimiento de la celda antes de cosecharla.
+  - Un estado nuevo rompe el vocabulario del trace y de Unity.
+- **Efecto en lo anterior:** ninguno. La regresión de G (K1) y la de v0.1 no cambian: sin incertidumbre nunca se llena sin acceso.
+- **Fuera de alcance:** M1 con incertidumbre en G. Las tablas se buscan por el nombre del escenario, y `politica.qtabla` es una sola ruta para los dos algoritmos; haría falta algo como `qtabla_escenario`.

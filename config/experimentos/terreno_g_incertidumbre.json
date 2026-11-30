@@ -1,0 +1,8 @@
+{
+  "nombre": "terreno_g_incertidumbre",
+  "descripcion": "K3: G (El Pueblito) con la incertidumbre moderada de D (rendimiento 1-2, duración extra hasta 1 tick, 10 % de mensajes con 1 tick de retraso) y las 4 estrategias × 20 seeds. Sin incertidumbre G es determinista y los IC dan 0; aquí las seeds sí varían.",
+  "escenarios": ["config/escenario_g_incertidumbre.json"],
+  "estrategias": ["base", "subasta", "anticipada", "anticipada_plus"],
+  "seeds": {"desde": 0, "cantidad": 20},
+  "metrica": "tiempo_ocioso_total"
+}
