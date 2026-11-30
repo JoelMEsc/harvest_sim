@@ -478,3 +478,22 @@ Formato por entrada:
 - **Hallazgo:** con máquinas reales, la descarga en marcha termina 2.4 % antes, pero con +85 % de ocio y +17 % de diésel (el carro avanza cargado junto a la cosechadora). No es una mejora clara como en G con hileras. Detalle en `docs/resultados_g_real.md`.
 - **Alternativa considerada:** aplicar la corrección también sin `real`; quitar la descarga en marcha de G realista.
 - **Por qué se descartó:** aplicarla sin `real` cambiaría los resultados publicados de G en marcha sin que haya un caso que falle; quitar la descarga en marcha impediría medirla con máquinas reales.
+
+## 2026-11-30 — Costos y flota F1: campo rectangular generado y reparto balanceado
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`).
+- **Decisión:**
+  1. **Sección `campo = {"largo_m", "ancho_m"}`** en la configuración, en lugar de `mapa`. `mapa/rectangulo.mapa_rectangular` arma en memoria un mapa con el formato de `config/mapas/*.json`:
+     - fila 0 de servicio, con la bodega y 8 bases transitables;
+     - un camino perimetral;
+     - un solo lote «A» con las hileras a lo largo del lado largo;
+     - `geo` sin georreferencia (`epsg = 0`).
+
+     El mapa queda con `archivo = "generado:campo_LxA"` y su sha256. El lado más corto debe medir al menos 60 m (5 pasadas), porque con menos no cabe la vuelta de cabecera.
+  2. **Reparto balanceado entre cosechadoras, solo con `real`.** Se empieza con los lotes enteros; mientras falten unidades o una cosechadora lleve más de 1.15 × la carga media, se parte en una banda de filas más el lote cuyas bandas son más grandes. Las bandas tienen el mismo número de celdas (±1 fila).
+     - Rectángulo de 100 ha con 3 cosechadoras: 2324, 2324 y 2241 celdas (antes, mitades sucesivas: 50/25/25).
+     - El Pueblito con 3: 593, 574 y 605 (antes, lote C entero, 919). G real con 3+3 baja de 2.80 h a 2.04 h.
+     - Con 2 no cambia (919 y 853), así que la regresión de G real y la de G no cambian.
+  3. **`tools/verificar_terreno.py --campo LARGOxANCHO`** verifica campos generados.
+- **Alternativa considerada:** dibujar polígonos arbitrarios; partir siempre en bandas iguales (también sin `real`).
+- **Por qué se descartó:** Joel pidió un campo rectangular; partir siempre cambiaría los resultados publicados de G.
+- **Observación:** en un campo de 6 ha, 2 de 10 corridas con despacho anticipado registran un `BLOQUEO` (espera larga). No es una colisión ni una violación de regla.

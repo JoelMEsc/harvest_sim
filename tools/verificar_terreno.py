@@ -87,9 +87,13 @@ def _r15(trace: dict) -> int:
 
 
 def una(args):
-    escenario, estrategia, seed, movimiento, en_marcha = args
+    escenario, estrategia, seed, movimiento, en_marcha, *resto = args
     logging.disable(logging.WARNING)
     base = json.loads((RAIZ / "config" / f"{escenario}.json").read_text(encoding="utf-8"))
+    campo = resto[0] if resto else None
+    if campo:  # plan de costos y flota: campo rectangular generado en lugar del mapa del escenario
+        base.pop("mapa", None)
+        base["campo"] = campo
     config = aplicar_estrategia(base, estrategia)
     config["seed"] = seed
     if movimiento is not None:  # sin --movimiento, el del escenario (G: celdas; G real: hileras)
@@ -108,6 +112,8 @@ def una(args):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--escenario", default="escenario_g")
+    parser.add_argument("--campo", help="LARGOxANCHO en metros: campo rectangular generado (necesita un escenario con "
+                                        "real, por ejemplo --escenario escenario_g_real --campo 1000x1000)")
     parser.add_argument("--estrategias", nargs="+", default=list(ESTRATEGIAS))
     parser.add_argument("--seeds", type=int, default=20)
     parser.add_argument("--procesos", type=int, default=8)
@@ -117,7 +123,11 @@ def main(argv=None) -> int:
     parser.add_argument("--descarga-en-marcha", action="store_true",
                         help="H6: el carro recibe al lado de la cosechadora (requiere hileras y estrategias de subasta)")
     args = parser.parse_args(argv)
-    trabajos = [(args.escenario, e, s, args.movimiento, args.descarga_en_marcha)
+    campo = None
+    if args.campo:
+        largo, ancho = (float(v) for v in args.campo.lower().split("x"))
+        campo = {"largo_m": largo, "ancho_m": ancho}
+    trabajos = [(args.escenario, e, s, args.movimiento, args.descarga_en_marcha, campo)
                 for e in args.estrategias for s in range(args.seeds)]
     with ProcessPoolExecutor(args.procesos) as ex:
         resultados = list(ex.map(una, trabajos))

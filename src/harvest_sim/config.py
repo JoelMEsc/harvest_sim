@@ -129,6 +129,17 @@ CLAVES_MAPA = ("tamano_celda_m", "ancho", "alto", "bodega", "bases", "obstaculos
                "lotes", "geo")
 
 
+def mapa_generado(campo: dict) -> dict:
+    """El mapa de un campo rectangular (`{"largo_m", "ancho_m"}`), con `archivo` y `sha256` como un mapa cargado."""
+    from .mapa.rectangulo import mapa_rectangular
+    if not isinstance(campo, dict) or set(campo) - {"largo_m", "ancho_m"} or not {"largo_m", "ancho_m"} <= set(campo):
+        raise ValueError("config: campo debe ser {\"largo_m\": metros, \"ancho_m\": metros}")
+    mapa = mapa_rectangular(campo["largo_m"], campo["ancho_m"])
+    mapa["archivo"] = f"generado:{mapa['nombre']}"
+    mapa["sha256"] = hashlib.sha256(json.dumps(mapa, sort_keys=True).encode("utf-8")).hexdigest()
+    return mapa
+
+
 def cargar_mapa(nombre: str, carpeta: str | Path | None = None) -> dict:
     """Lee config/mapas/*.json (relativo a `carpeta` o a config/ del repo) y le agrega archivo y sha256."""
     if not isinstance(nombre, str) or not nombre.strip():
@@ -249,9 +260,17 @@ def cargar_config(ruta: str | Path) -> Config:
     if not isinstance(datos, dict):
         raise ValueError("config: se esperaba un objeto JSON")
 
+    # Campo rectangular generado (plan de costos y flota, F1): {"largo_m", "ancho_m"} en lugar de un archivo de mapa
+    if datos.get("campo") is not None:
+        if datos.get("mapa") is not None:
+            raise ValueError("config: usa campo o mapa, no los dos")
+        datos["mapa"] = mapa_generado(datos.pop("campo"))
+    else:
+        datos.pop("campo", None)
+
     # con mapa, el tamaño y los obstáculos vienen del mapa
     if "mapa" in datos and datos["mapa"] is not None:
-        mapa = cargar_mapa(datos["mapa"], Path(ruta).parent)
+        mapa = datos["mapa"] if isinstance(datos["mapa"], dict) else cargar_mapa(datos["mapa"], Path(ruta).parent)
         for clave in ("ancho", "alto"):
             if clave in datos and datos[clave] != mapa[clave]:
                 raise ValueError(f"config: {clave} ({datos[clave]}) no coincide con el del mapa ({mapa[clave]})")
