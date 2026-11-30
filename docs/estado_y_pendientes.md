@@ -13,6 +13,8 @@
 | Temas del curso: dónde se usa cada uno y con qué resultado | Hecho | `docs/temas_del_curso.md` |
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
+| G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros | **Pendiente** (siguiente) | `docs/planes/plan_g_realista.md` |
+| **Recomendación de flota por ganancia neta (RF), prioridad** | **Pendiente** (después de R0–R5) | `docs/plan_terreno.md` §«Recomendación de flota» |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**

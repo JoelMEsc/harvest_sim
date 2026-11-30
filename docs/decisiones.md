@@ -371,3 +371,21 @@ Formato por entrada:
   - Un estado nuevo rompe el vocabulario del trace y de Unity.
 - **Efecto en lo anterior:** ninguno. La regresión de G (K1) y la de v0.1 no cambian: sin incertidumbre nunca se llena sin acceso.
 - **Fuera de alcance:** M1 con incertidumbre en G. Las tablas se buscan por el nombre del escenario, y `politica.qtabla` es una sola ruta para los dos algoritmos; haría falta algo como `qtabla_escenario`.
+
+## 2026-11-30 — G realista y recomendación de flota por ganancia neta
+- **Estado:** DECIDIDO (Joel). Plan: `docs/planes/plan_g_realista.md`.
+- **Decisión:**
+  1. **Escenario nuevo `escenario_g_real`** con atributos reales de las máquinas. A–F y las variantes de G no cambian.
+     - **Máquinas:** John Deere S7 700, y Kinze 1121 con John Deere 8R 410. Cada dato lleva su fuente o su supuesto.
+     - **Tick de 1.44 s,** con un número entero de ticks por celda según la máquina y su estado: carro vacío 2 (15 km/h), carro cargado 3 (10 km/h), cosechadora cosechando 5 (6 km/h).
+     - **Movimiento por hileras,** con la descarga en marcha como bandera que se compara.
+  2. **Flota de 2 cosechadoras + 2 carros por ahora.** Recomendar la cantidad según la ganancia neta es parte de la idea central del simulador, así que queda como **prioridad (RF)**, justo después de G realista.
+  3. **Camión y centro de acopio:** fuera del proyecto. La bodega del predio es el punto de entrega.
+- **Alternativa considerada:**
+  - varias celdas por tick para las máquinas rápidas;
+  - una cosechadora mediana;
+  - modelar el camión y el acopio.
+- **Por qué se descartó:**
+  - Varias celdas por tick rompen «un paso por tick», la detección de intercambios y las reservas.
+  - La S7 700 ya tiene fuentes citadas (la mediana queda como variante de sensibilidad).
+  - El camión y el acopio no hacen falta para lo que el proyecto quiere responder.

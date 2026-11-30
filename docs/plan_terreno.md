@@ -18,6 +18,8 @@
 | M1 | Q-learning y SARSA para el despacho | Hecho (`docs/resultados_mejoras.md`): SARSA −37 % de ocio en G; en Unity con placa y tarjeta por decisión (harvest-simu-visualization PR #6) |
 | H0–H8 | Hileras y rutas de la industria: cabeceras, pasadas paralelas, vueltas Dubins, A* con rumbo, trace 2.4, descarga en marcha (H6) y Unity sobre la trayectoria. Bandera `politica.movimiento` | Hecho (PR #34–#40; Unity #7, #8 y #10). Plan: `docs/planes/plan_hileras_y_rutas.md`; resultados: `docs/resultados_hileras.md` |
 | K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K2 hecho (tablas de `escenario_g_en_marcha`; SARSA −26 % de ocio con incertidumbre). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K4 hecho (Unity #12: PlayMode 13/13, panorámica arreglada). K5 pendiente (entrega) |
+| R0–R7 | **G realista:** máquinas reales con fuentes, tiempo real (ticks de 1.44 s y velocidad por máquina), grano en kg, combustible ASABE, trace 2.5 y Unity. Plan: `docs/planes/plan_g_realista.md` | Decidido; pendiente |
+| RF | **Recomendación de flota por ganancia neta** (prioridad): la simulación dice cuántas cosechadoras y carros convienen | Pendiente (después de R0–R5) |
 | M2–M12 | Mejoras siguientes, en orden | Pendiente |
 
 ## Objetivo y criterios de aceptación
@@ -97,7 +99,7 @@ Pruebas: `bloqueadas_para` de un carro incluye el campo sin cosechar y deja de i
    - que termine;
    - 0 colisiones y 0 BLOQUEO;
    - que nadie entre a `fuera_de_campo`;
-   - que **ningún carro ni camión pise cultivo en pie** (R13);
+   - que **ningún carro pise cultivo en pie** (R13);
    - que cada franja empiece por la orilla del camino y que el carro pueda llegar a la primera pasada;
    - los saltos entre lotes por caminos.
 2. Corregir lo que salga.
@@ -147,6 +149,51 @@ Pendientes que quedaron a medias (`docs/estado_y_pendientes.md` §4.1) y hallazg
 | K3 ⚡ | `escenario_g_incertidumbre` (rendimiento variable y retraso de mensajes) y experimentos de G | Hoy las 20 seeds de G dan lo mismo e IC = 0; **M3 lo necesita** | Las 20 seeds difieren; los IC de G no son 0; resultados documentados |
 | K4 | Unity: correr PlayMode (13 pruebas) y revisar la panorámica negra de la captura en batch | C6 pide PlayMode en verde y nunca se ha corrido | PlayMode en verde (o fallas registradas como pendientes) |
 | K5 | `development` → `main`, con el README (número de pruebas) y `docs/autoevaluacion.md` al día; README de Unity con versiones 2.3 y 2.4 (pedir permiso al equipo) | `main` está en la segunda entrega (46 commits atrás) | Va **al final de todo**, antes de la entrega; `main` = `development` con CI verde |
+
+## G realista (antes de M2)
+
+G tiene la forma real del campo, pero las máquinas no son reales: todas avanzan una celda por tick (el carro va a 6 km/h en vez de 10–15), el grano está en unidades del simulador y el combustible es ficticio.
+
+El plan detallado está en `docs/planes/plan_g_realista.md`:
+- **R0:** fichas de máquinas con fuente o supuesto en cada dato.
+- **R1–R2:** tiempo real y velocidad por máquina y estado.
+- **R3:** grano en kg con mapa de rendimiento.
+- **R4:** combustible ASABE D497.
+- **R5:** trace 2.5 y resultados en h, t, L y ha/h.
+- **R6:** Unity.
+- **R7:** resultados.
+
+Va en un escenario nuevo, `escenario_g_real`; A–F y las variantes de G no cambian.
+
+**Listo cuando:** la corrida dice cuántas horas tarda la cosecha, cuántas toneladas y litros se usan y a cuántas ha/h trabaja cada cosechadora; el carro avanza más rápido que la cosechadora (regla R15 en el validador); y los contrastes de orden de magnitud pasan.
+
+## Recomendación de flota por ganancia neta (RF, prioridad)
+
+**Por qué es prioridad.** Es parte de la idea central del simulador (Joel, 30 nov 2026): con datos reales del campo, la simulación debe **recomendar la cantidad de máquinas** (cosechadoras y carros) según la ganancia neta del dueño, no solo comparar estrategias con una flota fija.
+
+- **Depende de:** G realista R0–R5 (máquinas, tiempo y litros reales).
+- **Absorbe el núcleo de M8:** costos e ingresos en pesos.
+- **Qué:** barrer flotas en `escenario_g_real`:
+  - de 1 a 3 cosechadoras × de 1 a 3 carros;
+  - con la mejor estrategia y con la línea base;
+  - 20 seeds por combinación.
+- **Ganancia neta** = ingreso − costos − pérdidas:
+  - **ingreso:** toneladas entregadas × precio del maíz;
+  - **costos:** diésel (litros × precio), operadores (horas × salario), renta por día o depreciación de cada máquina y mantenimiento;
+  - **pérdidas por retraso:** desgrane y humedad por día sin cosechar.
+- **El tiempo tiene que costar.** Con el campo fijo, más máquinas terminan antes pero cuestan más; si el tiempo no tiene costo, la flota mínima casi siempre gana. Por eso RF necesita:
+  - jornada máxima por día (las horas pasan a días de cosecha);
+  - renta por día de máquina;
+  - pérdida por día de retraso.
+
+  Cada valor lleva su fuente o su supuesto, como las fichas de R0. La pérdida por día es el primer paso de M7.
+- **Herramienta:** `tools/recomendar_flota.py config/escenario_g_real.json`.
+- **Listo cuando:**
+  - imprime una tabla por flota: días, ganancia neta media ± IC 95 % y costo por tonelada;
+  - recomienda la flota de mayor ganancia neta, con la diferencia pareada contra la siguiente;
+  - muestra la sensibilidad a los precios y al rendimiento: ¿cambia la recomendación?;
+  - cada precio tiene fuente;
+  - el resultado queda en `docs/resultados_flota.md`.
 
 ## Mejoras (van DESPUÉS del terreno y los caminos)
 
@@ -246,11 +293,10 @@ Estas son las mejoras, en el orden en que se implementan:
   - horas de operador;
   - renta o depreciación de cada máquina;
   - mantenimiento;
-  - fletes al acopio;
   - pérdidas de grano (por retraso, humedad o desgrane, de M7).
 - **Ingresos:** toneladas por precio de garantía o de mercado, con su fuente.
-- **Métricas:** costo por hectárea, costo por tonelada, ganancia, margen, punto de equilibrio y comparación entre comprar o rentar otro carro o camión.
-- **Listo cuando:** cada estrategia y cada flota del experimento tiene su ganancia con IC 95 %, y cada precio tiene su fuente en un YAML.
+- **Métricas:** costo por hectárea, costo por tonelada, ganancia, margen, punto de equilibrio y comparación entre comprar o rentar otra máquina. Su núcleo (costos, ingresos y ganancia neta por flota) se adelanta en RF.
+- **Listo cuando:** sobre RF, se suman el punto de equilibrio, el margen y el costo por hectárea en el reporte para el dueño. Cada precio tiene su fuente.
 
 ### M9. Análisis desde imagen satelital
 
@@ -283,7 +329,7 @@ Estas son las mejoras, en el orden en que se implementan:
   - se conserva la versión en Python y una prueba exige que las dos den el mismo resultado.
 - **Listo cuando:** G corre al menos 3 veces más rápido, con la medición antes y después en los resultados.
 
-**Si falta tiempo**, el orden de prioridad es (M1 ya está hecho): K1 → M2 → M8 → M3 → M4 → M7 → M5 → M6 → M9 → M10 → M11 → M12. M1 y M2 son lo que más pide la materia.
+**Si falta tiempo**, el orden de prioridad es (M1 y K1–K4 ya están hechos): G realista → RF → M2 → M8 → M3 → M4 → M7 → M5 → M6 → M9 → M10 → M11 → M12. M1 y M2 son lo que más pide la materia.
 
 ## Riesgos
 
