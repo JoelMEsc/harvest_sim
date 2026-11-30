@@ -17,7 +17,7 @@
 | P7 | Pruebas, experimentos y documentación | Hecho (`docs/resultados_terreno.md`) |
 | M1 | Q-learning y SARSA para el despacho | Hecho (`docs/resultados_mejoras.md`): SARSA −37 % de ocio en G; en Unity con placa y tarjeta por decisión (harvest-simu-visualization PR #6) |
 | H0–H8 | Hileras y rutas de la industria: cabeceras, pasadas paralelas, vueltas Dubins, A* con rumbo, trace 2.4, descarga en marcha (H6) y Unity sobre la trayectoria. Bandera `politica.movimiento` | Hecho (PR #34–#40; Unity #7, #8 y #10). Plan: `docs/planes/plan_hileras_y_rutas.md`; resultados: `docs/resultados_hileras.md` |
-| K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K2, K4 y K5 pendientes |
+| K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K2 hecho (tablas de `escenario_g_en_marcha`; SARSA −26 % de ocio con incertidumbre). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K4 y K5 pendientes |
 | M2–M12 | Mejoras siguientes, en orden | Pendiente |
 
 ## Objetivo y criterios de aceptación

@@ -166,3 +166,6 @@
     - Corrección: punto de espera con `_retorno` y `RESTRICCION R13`. Prueba en `test_terreno_integracion.py`.
     - Verificación: 4 configuraciones × 80 corridas sin fallas; G sin incertidumbre, idéntico.
     - Resultado: anticipada_plus −41 % de ocio (IC ±2.5 %) contra la base.
+  - **K2:** tablas reentrenadas en `escenario_g_en_marcha` (15 min por algoritmo).
+    - Sin incertidumbre: SARSA 160 de ocio y 1827 ticks; contra anticipada, −58 % de ocio (IC 0, una sola corrida real).
+    - Con incertidumbre (`m1_despacho_en_marcha_incertidumbre`): SARSA −26.4 % ± 7.6 % de ocio y −6.4 % de tiempo. Es la cifra honesta.
