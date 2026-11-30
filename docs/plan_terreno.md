@@ -17,7 +17,7 @@
 | P7 | Pruebas, experimentos y documentación | Hecho (`docs/resultados_terreno.md`) |
 | M1 | Q-learning y SARSA para el despacho | Hecho (`docs/resultados_mejoras.md`): SARSA −37 % de ocio en G; en Unity con placa y tarjeta por decisión (harvest-simu-visualization PR #6) |
 | H0–H8 | Hileras y rutas de la industria: cabeceras, pasadas paralelas, vueltas Dubins, A* con rumbo, trace 2.4, descarga en marcha (H6) y Unity sobre la trayectoria. Bandera `politica.movimiento` | Hecho (PR #34–#40; Unity #7, #8 y #10). Plan: `docs/planes/plan_hileras_y_rutas.md`; resultados: `docs/resultados_hileras.md` |
-| K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K2 hecho (tablas de `escenario_g_en_marcha`; SARSA −26 % de ocio con incertidumbre). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K4 y K5 pendientes |
+| K1–K5 | Cierre antes de M2 (ver «Cierre antes de M2») | K1 hecho (#42; Unity #11). K2 hecho (tablas de `escenario_g_en_marcha`; SARSA −26 % de ocio con incertidumbre). K3 hecho (`escenario_g_incertidumbre`; atasco R13 corregido). K4 hecho (Unity #12: PlayMode 13/13, panorámica arreglada). K5 pendiente (entrega) |
 | M2–M12 | Mejoras siguientes, en orden | Pendiente |
 
 ## Objetivo y criterios de aceptación
@@ -33,7 +33,7 @@ Simular y ver la cosecha del **cultivo real de El Pueblito** con su forma, sus c
 | C3 | El relieve real (DEM Copernicus GLO-30) está en el trace y en Unity | `mundo.altura_m` en el trace; terreno de Unity con la misma altura en cada celda (±0.5 m) |
 | C4 | La pendiente afecta el consumo, documentado y desactivado por defecto | Con el factor en 0, A–F siguen dando las métricas de v0.1 (`test_regresion`); con el factor activo, G consume más subiendo que bajando |
 | C5 | Unity dibuja la forma real con bordes suaves, desde el trace y sin calcular nada | Las mallas de lotes, caminos y arboleda salen de `mundo.geo`; los scripts que calculan pasadas no se usan para la lógica |
-| C6 | Nada se rompe | 650 pruebas más las nuevas; A–F igual; Unity EditMode y PlayMode en verde. **Revisión del 30 nov 2026:** 786 pruebas y EditMode 84/84 en verde; PlayMode nunca se ha corrido (K4) |
+| C6 | Nada se rompe | 650 pruebas más las nuevas; A–F igual; Unity EditMode y PlayMode en verde. **Revisión del 30 nov 2026:** 786 pruebas y EditMode 84/84 en verde; PlayMode nunca se había corrido. **K4:** PlayMode 13/13 |
 
 ## Pasos en orden
 
