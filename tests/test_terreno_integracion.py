@@ -140,3 +140,22 @@ def test_linea_base_del_movimiento_por_celdas(corrida_g):
     m = corrida_g["metricas"]
     assert m["entradas_de_lado"] > 50 and m["pasos_sobre_cultivo"] > 0 and m["vueltas_instantaneas"] > 0
     assert 0 < m["eficiencia_campo"] < 100
+
+
+def test_g_con_incertidumbre_no_se_atasca_si_se_llena_sin_acceso_para_carros():
+    """K3: con rendimiento variable (escenario_g_incertidumbre, seed 5) cosechadora_1 rodea un obstáculo
+    cruzando su cultivo en pie y se llena en [44, 37], rodeada de obstáculos y cultivo: ningún carro puede
+    llegar (R13). Antes el carro esperaba para siempre (max_ticks); ahora ella se traslada a la celda más
+    cercana con acceso para carros, lo registra como RESTRICCION R13 y la corrida termina."""
+    logging.disable(logging.WARNING)
+    base = json.loads((RAIZ / "config" / "escenario_g_incertidumbre.json").read_text(encoding="utf-8"))
+    base["seed"] = 5
+    trace = simulador_real(aplicar_estrategia(base, "anticipada_plus"))
+    logging.disable(logging.NOTSET)
+    assert validar_trace(trace) == []
+    assert trace["metricas"]["porcentaje_entregado"] == 100.0
+    desvios = [e for t in trace["ticks"] for e in t["cambios"]
+               if e["tipo"] == "RESTRICCION" and "sin acceso para carros" in e.get("detalle", "")]
+    assert len(desvios) == 1 and desvios[0]["regla"] == "R13_cultivo_en_pie"
+    r = cargar_script("tools/verificar_terreno.py").revisar_trace(trace)
+    assert (r["r12"], r["r13_carros"], r["colisiones"]) == (0, 0, 0)
