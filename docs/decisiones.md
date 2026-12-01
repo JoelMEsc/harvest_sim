@@ -664,3 +664,25 @@ Formato por entrada:
   - las barras de toneladas por día tienen un ancho tope (al menos 5 lugares), porque con una sola jornada la barra llenaba todo.
 - **Alternativa considerada:** gráficas interactivas en SVG con tooltips; meter el dashboard en Unity.
 - **Por qué se descartó:** el dashboard de las corridas ya usa PNG incrustado y debe abrirse sin servidor e imprimirse; Joel pidió elegir en Unity y ver el detalle en el navegador.
+
+## 2026-12-01 — Costos y flota F8: panel «Campo nuevo» en Unity
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F8; GioMax102/harvest-simu-visualization #15).
+- **Decisión:** Unity arma las peticiones y muestra los resultados; el servidor simula, hace las cuentas y recomienda.
+  - **Botón «Campo nuevo»** en la barra superior, que abre el panel.
+  - **El panel:** largo, ancho, plazo (vacío = sin plazo), cosechadoras y carros, con las hectáreas y las horas de cosecha del plazo a la vista.
+  - **Botones:**
+    - **Simular:** `POST /api/simulaciones` con `campo`, y reproduce la corrida.
+    - **Recomendar flota:** `POST /api/recomendaciones`, y consulta el avance cada 2 s.
+    - **Reproducir recomendada:** simula la flota recomendada.
+    - **Dashboard:** abre `/dashboard/…` con `Application.OpenURL`.
+  - **Validación antes de pedir nada,** con los límites de `/api/campos/limites`. Los errores del servidor (`detail` de FastAPI) se muestran legibles.
+- **Construcción:** la lógica pura está en `FieldRequests` (sin red ni Unity: EditMode) y el panel en `FieldPanel`. `HarvestHudBuilder` construye el panel, y `Harvest Sim > Agregar panel Campo nuevo` lo agrega a la escena sin reconstruir el HUD: 298 objetos nuevos, ninguno quitado.
+- **Verificado:**
+  - EditMode 108/108 y PlayMode 14/14;
+  - una prueba PlayMode de punta a punta con el servidor real: simula 6 ha y recomienda con plazo de 1 día, en 5.6 s; se omite si no hay servidor;
+  - la captura con `-captureHud` (`docs/figuras/finanzas/unity_campo_nuevo.jpg`).
+
+![Panel «Campo nuevo» en Unity](figuras/finanzas/unity_campo_nuevo.jpg)
+
+- **Alternativa considerada:** que Unity calcule la economía o la estimación; reconstruir todo el HUD con «Actualizar escena realista».
+- **Por qué se descartó:** Python es la única fuente de verdad; reconstruir el HUD reescribe la escena entera y la iluminación.
