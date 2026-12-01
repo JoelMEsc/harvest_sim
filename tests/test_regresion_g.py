@@ -1,4 +1,4 @@
-"""Regresión del campo real (G): celdas, hileras y descarga en marcha, con `anticipada_plus`.  [Joel]
+"""Regresión del campo real (G): celdas, hileras, descarga en marcha y G real, con `anticipada_plus`.  [Joel]
 
 `tests/fixtures/regresion_g.json` guarda, por configuración, las métricas escalares y la huella de todos
 los ticks (ver `tools/generar_regresion_g.py`). Cualquier cambio en una corrida de G, aunque no cambie los
@@ -18,7 +18,7 @@ GENERADOR = cargar_script("tools/generar_regresion_g.py")
 ESPERADAS = json.loads((RAIZ / "tests" / "fixtures" / "regresion_g.json").read_text(encoding="utf-8"))
 
 
-def test_fixture_cubre_las_tres_configuraciones():
+def test_fixture_cubre_las_cuatro_configuraciones():
     assert sorted(ESPERADAS) == sorted(GENERADOR.ESCENARIOS)
 
 

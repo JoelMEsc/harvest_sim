@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Genera la línea base de regresión del campo real (G): tests/fixtures/regresion_g.json.  [Joel]
 
-    python tools/generar_regresion_g.py            # corre las 3 configuraciones (~35 s) y escribe el fixture
+    python tools/generar_regresion_g.py            # corre las 4 configuraciones (~35 s) y escribe el fixture
     python tools/generar_regresion_g.py --revisar  # solo compara contra el fixture; sale con 1 si difiere
 
 A diferencia de la regresión de v0.1 (A, B y C, que no se regenera nunca), la de G se congela desde el
@@ -28,7 +28,8 @@ from harvest_sim.datos.experimentos import aplicar_estrategia, simulador_real  #
 
 FIXTURE = RAIZ / "tests" / "fixtures" / "regresion_g.json"
 ESTRATEGIA = "anticipada_plus"
-ESCENARIOS = ("escenario_g", "escenario_g_hileras", "escenario_g_en_marcha")
+# G real (máquinas reales, k ticks por celda) se agregó en F2: la optimización de las rutas no debe cambiarlo.
+ESCENARIOS = ("escenario_g", "escenario_g_hileras", "escenario_g_en_marcha", "escenario_g_real")
 
 
 def huella(trace: dict) -> str:

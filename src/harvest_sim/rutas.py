@@ -57,15 +57,22 @@ def bfs(origen: Celda, destino: Celda, ancho: int, alto: int, bloqueadas: set[Ce
     padre: dict[Celda, Celda | None] = {origen: None}
     fila: deque[Celda] = deque([origen])
 
+    # Vecinos en línea (mismo orden N, E, S, O que vecinos()): la llamada a vecinos() era la mitad del costo
+    # del BFS en campos grandes (F2).
+    popleft, append = fila.popleft, fila.append
     while fila:
-        actual = fila.popleft()
-        for siguiente in vecinos(actual, ancho, alto):
+        actual = popleft()
+        x, y = actual
+        for siguiente in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
             if siguiente in padre or siguiente in bloqueadas:
+                continue
+            sx, sy = siguiente
+            if not (0 <= sx < ancho and 0 <= sy < alto):
                 continue
             padre[siguiente] = actual
             if siguiente == destino:
                 return _reconstruir(padre, destino)
-            fila.append(siguiente)
+            append(siguiente)
 
     return None
 
@@ -178,13 +185,19 @@ def distancias(origen: Celda, ancho: int, alto: int, bloqueadas: set[Celda]) -> 
     """
     dist: dict[Celda, int] = {origen: 0}
     fila: deque[Celda] = deque([origen])
+    popleft, append = fila.popleft, fila.append
     while fila:
-        actual = fila.popleft()
-        for siguiente in vecinos(actual, ancho, alto):
+        actual = popleft()
+        x, y = actual
+        d = dist[actual] + 1
+        for siguiente in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)):
             if siguiente in dist or siguiente in bloqueadas:
                 continue
-            dist[siguiente] = dist[actual] + 1
-            fila.append(siguiente)
+            sx, sy = siguiente
+            if not (0 <= sx < ancho and 0 <= sy < alto):
+                continue
+            dist[siguiente] = d
+            append(siguiente)
     return dist
 
 
@@ -255,15 +268,21 @@ def _bfs_tiempo(
     padre: dict[tuple[Celda, int | None], PasoEnTiempo | None] = {clave(origen, tick): None}
     fila: deque[PasoEnTiempo] = deque([(origen, tick)])
 
+    popleft, append = fila.popleft, fila.append
     while fila:
-        celda, t = fila.popleft()
+        celda, t = popleft()
         t_sig = t + 1
         con_reservas = t_sig <= limite
-        # Esperar solo tiene sentido mientras haya reservas que esquivar.
-        opciones = ([celda] if con_reservas else []) + vecinos(celda, ancho, alto)
+        x, y = celda
+        # Esperar solo tiene sentido mientras haya reservas que esquivar. Vecinos en línea, orden N, E, S, O.
+        cerca = ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y))
+        opciones = ((celda,) + cerca) if con_reservas else cerca
 
         for siguiente in opciones:
             if siguiente in bloqueadas:
+                continue
+            sx, sy = siguiente
+            if not (0 <= sx < ancho and 0 <= sy < alto):
                 continue
             k = clave(siguiente, t_sig)
             if k in padre:
@@ -278,7 +297,7 @@ def _bfs_tiempo(
             padre[k] = (celda, t)
             if siguiente == destino and puede_quedarse(t_sig):
                 return _reconstruir_tiempo(padre, (siguiente, t_sig), clave)
-            fila.append((siguiente, t_sig))
+            append((siguiente, t_sig))
 
     return None
 
@@ -365,14 +384,24 @@ def clasificar_desvio(
     es la más corta posible o si no hay ruta (eso es un bloqueo, no un desvío).
     """
     ruta = bfs_tiempo(origen, destino, tick, ancho, alto, bloqueadas, reservas, horizonte, permanencia)
+    if ruta is None:
+        return []
+    # Salidas tempranas (F2), con el mismo resultado: ninguna ruta es más corta que la distancia Manhattan, y
+    # len(ruta) >= len(con_intercambio) >= len(espacial) (cada versión relaja una restricción de la anterior).
+    manhattan = abs(origen[0] - destino[0]) + abs(origen[1] - destino[1])
+    if len(ruta) == manhattan:
+        return []
     espacial = bfs(origen, destino, ancho, alto, bloqueadas)
-    if ruta is None or espacial is None:
+    if espacial is None:
         return []
 
     reglas = []
-    sin_obstaculos = bfs(origen, destino, ancho, alto, bloqueadas - obstaculos)
-    if sin_obstaculos is not None and len(espacial) > len(sin_obstaculos):
-        reglas.append(R10_OBSTACULO)
+    if len(espacial) > manhattan:
+        sin_obstaculos = bfs(origen, destino, ancho, alto, bloqueadas - obstaculos)
+        if sin_obstaculos is not None and len(espacial) > len(sin_obstaculos):
+            reglas.append(R10_OBSTACULO)
+    if len(ruta) == len(espacial):
+        return reglas
 
     con_intercambio = _bfs_tiempo(
         origen, destino, tick, ancho, alto, bloqueadas, reservas, horizonte, False, permanencia
@@ -446,20 +475,17 @@ def astar_rumbo_tiempo(
         hasta = limite if permanencia is None else t_llegada + permanencia
         return not any(t_llegada < t <= hasta for t in ocupado_destino)
 
-    def libre(celda: Celda, desde: int, hasta: int) -> bool:
-        """¿Nadie más tiene `celda` en los ticks desde..hasta (los que caen dentro del horizonte)?"""
-        return not any((celda, t) in reservas for t in range(desde, min(hasta, limite) + 1))
+    # Ticks reservados por celda (F2): casi todas las celdas no tienen ninguno, así que revisar si una celda está
+    # libre no exige recorrer sus ticks uno por uno.
+    reservadas: dict[Celda, list[int]] = {}
+    for (c, t_r) in reservas:
+        reservadas.setdefault(c, []).append(t_r)
 
     # Con costos por paso la meta se acepta al sacarla de la cola (el A* clásico: así es óptimo); sin ellos se
     # conserva la regla de siempre, que la acepta al generarla (puede dar un tick de más tras un giro, pero cambiarla
     # movería las rutas de los escenarios que ya existen).
-    meta_al_sacar = costo_paso is not None
-    if costo_paso is None:
-        def costo_paso(_desde: Celda, _hacia: Celda) -> int:
-            return ticks_por_paso
-        kmin = ticks_por_paso
-    else:
-        kmin = max(1, paso_minimo if paso_minimo is not None else 1)
+    meta_al_sacar = usa_costo = costo_paso is not None
+    kmin = max(1, paso_minimo if paso_minimo is not None else 1) if usa_costo else ticks_por_paso
 
     def h(celda: Celda) -> int:
         # admisible: cada avance cuesta al menos kmin ticks, salvo el primero (al menos 1); con kmin = 1, Manhattan
@@ -473,53 +499,89 @@ def astar_rumbo_tiempo(
     padre: dict = {clave(*inicio): None}
     costo = {clave(*inicio): 0}
     cola = [(h(origen), tick, 0, origen, rumbo)]
-    orden_rumbos = ("N", "E", "S", "O")
     contador = 0
+    # F2: el bucle va en línea (heurística, clave y reservas) porque es la parte más cara de una corrida grande.
+    # Es el mismo algoritmo, con el mismo orden de acciones y los mismos desempates.
+    destino_x, destino_y = destino
+    k_paso = ticks_por_paso
+    k_h, resta_h = kmin, kmin - 1  # heurística admisible (= h); sin costo_paso, kmin = ticks_por_paso
+    paso_inicio = max(1, ticks_por_paso - ya_esperado)
+    giro90_mas = giro90 + ticks_por_paso
+    heappop, heappush = heapq.heappop, heapq.heappush
+    reservas_get = reservas.get
+    reservadas_get = reservadas.get
+    # rumbo -> (rumbo, (dx, dy)) en orden N, E, S, O, sin el opuesto (no se avanza en reversa)
+    vecindad = {r0: tuple((nr, RUMBOS[nr]) for nr in ("N", "E", "S", "O") if nr != _OPUESTO[r0]) for r0 in RUMBOS}
     while cola:
-        _, t, _, celda, r = heapq.heappop(cola)
-        estado = clave(celda, r, t)
+        _, t, _, celda, r = heappop(cola)
+        dentro = t <= limite
+        estado = (celda, r, t) if dentro else (celda, r, None)
+        g_estado = costo[estado]
+        if t - tick > g_estado:
+            # Entrada obsoleta: este estado ya se expandió con menor costo (solo pasa después del horizonte,
+            # donde la clave no lleva el tick). Expandirla no agregaría nada: todos sus sucesores se podan.
+            continue
         if meta_al_sacar and celda == destino and estado != clave(*inicio) and puede_quedarse(t):
             return _reconstruir_rumbo(padre, estado, origen, tick)
-        es_inicio = (celda, r, t) == inicio
+        cx, cy = celda
+        # ticks de un avance desde este estado (k, o menos si es el origen y ya llevaba tiempo en su celda)
+        es_inicio = t == tick and celda == origen and r == rumbo
+        if es_inicio:
+            paso, giro_lado = paso_inicio, giro90 + paso_inicio
+        else:
+            paso, giro_lado = k_paso, giro90_mas
+        con_reservas = t + 1 <= limite
         acciones: list[tuple[Celda, str, int]] = []  # (celda destino, rumbo nuevo, ticks)
-        if t + 1 <= limite:
+        if con_reservas:
             acciones.append((celda, r, 1))  # esperar
-        for nuevo in orden_rumbos:
-            dx, dy = RUMBOS[nuevo]
-            vecino = (celda[0] + dx, celda[1] + dy)
-            if not (0 <= vecino[0] < ancho and 0 <= vecino[1] < alto) or vecino in bloqueadas:
+        for nr, (dx, dy) in vecindad[r]:
+            vx, vy = cx + dx, cy + dy
+            if not (0 <= vx < ancho and 0 <= vy < alto):
                 continue
-            # ticks del avance (k del paso, o menos si es el origen y ya llevaba tiempo en su celda)
-            paso = costo_paso(celda, vecino)
-            if es_inicio:
-                paso = max(1, paso - ya_esperado)
-            if nuevo == r:
-                acciones.append((vecino, nuevo, paso))
-            elif nuevo != _OPUESTO[r]:
-                acciones.append((vecino, nuevo, giro90 + paso))
+            vecino = (vx, vy)
+            if vecino in bloqueadas:
+                continue
+            if usa_costo:
+                # costo por suelo: el avance dura lo que diga costo_paso (con el descuento del origen)
+                p = costo_paso(celda, vecino)
+                if es_inicio:
+                    p = max(1, p - ya_esperado)
+                acciones.append((vecino, nr, p if nr == r else giro90 + p))
+            else:
+                acciones.append((vecino, nr, paso if nr == r else giro_lado))
         acciones.append((celda, _OPUESTO[r], giro180))  # vuelta en K
         for siguiente, nuevo, dur in acciones:
             t_sig = t + dur
-            if t + 1 <= limite:
+            if con_reservas:
                 # mientras gira (o espera) sigue en su celda; el último tick ya está en `siguiente`
-                if dur > 1 and not libre(celda, t + 1, t + dur - (0 if siguiente == celda else 1)):
-                    continue
-                if not libre(siguiente, t_sig, t_sig):
-                    continue
-                if siguiente != celda:
-                    otro = reservas.get((siguiente, t_sig - 1))
-                    if otro is not None and reservas.get((celda, t_sig)) == otro:
+                if dur > 1:
+                    ticks = reservadas_get(celda)
+                    if ticks:
+                        hasta = min(t + dur - (0 if siguiente == celda else 1), limite)
+                        desde = t + 1
+                        if any(desde <= t_r <= hasta for t_r in ticks):
+                            continue
+                if t_sig <= limite:
+                    ticks = reservadas_get(siguiente)
+                    if ticks and t_sig in ticks:
                         continue
-            k = clave(siguiente, nuevo, t_sig)
-            g = costo[estado] + dur
-            if k in costo and costo[k] <= g:
+                if siguiente != celda:
+                    otro = reservas_get((siguiente, t_sig - 1))
+                    if otro is not None and reservas_get((celda, t_sig)) == otro:
+                        continue
+            k = (siguiente, nuevo, t_sig) if t_sig <= limite else (siguiente, nuevo, None)
+            g = g_estado + dur
+            previo = costo.get(k)
+            if previo is not None and previo <= g:
                 continue
             costo[k] = g
             padre[k] = (estado, siguiente, t_sig, dur)
             if not meta_al_sacar and siguiente == destino and puede_quedarse(t_sig):
                 return _reconstruir_rumbo(padre, k, origen, tick)
             contador += 1
-            heapq.heappush(cola, (g + h(siguiente), t_sig, contador, siguiente, nuevo))
+            d = abs(siguiente[0] - destino_x) + abs(siguiente[1] - destino_y)
+            hs = k_h * d - resta_h
+            heappush(cola, (g + (hs if hs > 0 else 0), t_sig, contador, siguiente, nuevo))
     return None
 
 

@@ -497,3 +497,192 @@ Formato por entrada:
 - **Alternativa considerada:** dibujar polígonos arbitrarios; partir siempre en bandas iguales (también sin `real`).
 - **Por qué se descartó:** Joel pidió un campo rectangular; partir siempre cambiaría los resultados publicados de G.
 - **Observación:** en un campo de 6 ha, 2 de 10 corridas con despacho anticipado registran un `BLOQUEO` (espera larga). No es una colisión ni una violación de regla.
+
+## 2026-12-01 — Costos y flota F2: tiempo de cálculo, rutas más rápidas y atascos de carros en campos grandes
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F2).
+- **Medición antes (30 nov, `anticipada_plus`, seed 0, campo cuadrado):** 10 ha en 3–6 s; 50 ha en 146–155 s; 100 ha con 1+1 en 567 s. 100 ha con 2+2 y 200 ha no terminaban.
+- **Hallazgo 1, el tiempo:** con el perfilador, 50 ha tardaba 272 s. El A* con rumbo era ~37 %, los BFS ~40 % (la mitad solo en `rutas.vecinos`) y `clasificar_desvio`, que solo etiqueta los desvíos (RESTRICCION), ~26 %.
+- **Optimización sin cambiar resultados** (la huella de G, G hileras, G en marcha, G real y los campos de 10 ha es idéntica):
+  1. `rutas.bfs`, `rutas.distancias` y `rutas._bfs_tiempo` calculan los vecinos en línea, en el mismo orden N, E, S, O.
+  2. `rutas.astar_rumbo_tiempo` indexa las reservas por celda (casi ninguna celda tiene), calcula en línea la heurística y la clave, y salta las entradas obsoletas de la cola (solo existen después del horizonte y no agregaban nada).
+  3. `rutas.clasificar_desvio` sale antes cuando la ruta ya mide la distancia Manhattan, o cuando la ruta en el tiempo mide lo mismo que la espacial (ninguna regla la alargó). El R13 del carro hace el segundo BFS solo si la ruta es más larga que la Manhattan.
+  4. `Mundo.distancia_fija`: la cosechadora mide en cada tick su distancia a la base (regla de la reserva de diésel) con un mapa de distancias guardado, porque los bloqueos fijos no cambian.
+- **Hallazgo 2, los atascos** (solo con `real`; sin `real` no cambia nada):
+  1. **Carro trabado en la bodega** (100 ha 2+2): con k ticks por celda, un carro no puede salir de su celda en un tick. El que actúa antes lo veía ocupado solo en este tick, planeaba entrar a su celda en el siguiente y la reservaba; entonces el trabado tampoco podía quedarse para salir. Corrección: un carro en viaje sin reservas después del tick actual cuenta como quieto (`Carro._trabado`).
+  2. **Desalojo que no quedaba** (200 ha 2+2): `Mundo.reservar` respeta la reserva de quien reservó primero, así que el desalojo de `_pedir_paso` no quedaba si el reclamado ya tenía su celda reservada (la documentación decía lo contrario). Ahora, si el reclamado está pegado, el desalojo sí la reemplaza (`Mundo.reservar(forzar=...)`).
+  3. **De frente en un pasillo de una celda** (200 ha 2+2: rastrojo entre cultivo en pie, o el camino perimetral): el desalojo de una celda a la vez no alcanza, porque el reclamado retrocede y al tick siguiente vuelve a entrar. Ahora cede uno y espera en un **refugio**, la celda más cercana fuera de la ruta del otro, hasta que se cruzan (`Carro._ceder_de_frente`, `_refugio_vigente`, con tope de 1 000 ticks). Cede el que va a la celda donde está el otro (100 ha 4+3: dos cargados le tapaban la salida de la bodega al vacío que estaba adentro); si no, el vacío; si los dos van igual, el de id mayor.
+- **Medición después** (en paralelo con 8–18 corridas a la vez, así que cada una tarda más que sola): 10 ha en 1–3 s; 50 ha en 52–74 s; 100 ha con 2+2 en 200 s sola (260–330 s en paralelo); 100 ha con 1+1 en 216 s; 150 ha en 627–677 s; 200 ha en 1 011–1 141 s.
+- **Verificación:** 18 corridas de 10 a 200 ha, flotas de 1+2 a 4+4, 5 seeds en 100 ha y las estrategias `anticipada_plus`, `anticipada` y `base`. Todas entregan el 100 %. G real entró a la regresión congelada (`tests/test_regresion_g.py`), y las reglas nuevas tienen pruebas en `tests/test_campo_grande.py`.
+- **Decisión de F2** (la regla escrita en el plan): 100 ha con 2+2 tarda entre 2 y 6 min, así que la recomendación usa **s = 3 seeds y hasta 4 candidatas**. Con 12 corridas en paralelo, 100 ha tarda ~5 min de reloj y 200 ha ~20 min.
+- **Siguiente, si hace falta más velocidad** (perfil de 100 ha 2+2, 484 s con el perfilador): A* con rumbo 51 %, BFS espaciales 23 %, `clasificar_desvio` 20 % (casi todo su ruta en el tiempo). Opciones: no repetir el BFS espacial que `_avanzar_reservando` y `clasificar_desvio` calculan los dos; una heurística de distancia real en el A* (cambia los desempates, así que exige regenerar la regresión de G); M12 (Rust).
+- **Alternativa considerada:** adelantar M12 (Rust) sin perfilar; ensanchar a dos carriles el camino del campo generado.
+- **Por qué se descartó:** el perfil mostró que en Python había más de la mitad del tiempo por ganar sin cambiar resultados; un camino más ancho no resolvía los pasillos de rastrojo dentro del lote ni la bodega con una sola entrada.
+
+## 2026-12-01 — Costos y flota F3: ficha de precios con fuentes
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F3).
+- **Decisión:** `config/precios/mexico_2026.json`, una ficha de tipo `precios` con el mismo formato de origen que las fichas de máquinas: cada dato lleva `fuente` (en `config/fuentes.json`, abierta y leída el 2026-12-01) o `supuesto` (con su porqué). `fichas.cargar_precios` la devuelve en las unidades del dueño (MXN/día, MXN/L, MXN/t, MXN/ha, h, ha). `unidades` suma el peso mexicano (MXN) como quinta dimensión, más `día` y `%`.
+- **Valores y origen:**
+
+  | Dato | Valor | Origen |
+  |---|---|---|
+  | Límite del campo | 200 ha | Ley Agraria art. 117 (DOF 14-11-2025): 100 ha de riego, y 1 de riego = 2 de temporal |
+  | Diésel | 26.97 MXN/L | Profeco, promedio nacional al 13 nov 2026 |
+  | Maíz al productor | 5 242.85 MXN/t | Jalisco, facturas del 28 oct 2026. El apoyo de 950 MXN/t (PV 2026) no se suma |
+  | Costo de producción | 55 000 MXN/ha | Jalisco: de 50 000 a 60 000 MXN/ha (nov 2026) |
+  | Tarifa de cosecha | 4 175 MXN/ha | FIRA Agrocostos, Sinaloa O-I 2026/27 (nov 2026); es la cifra FIRA más reciente encontrada |
+  | Carro / cosechadora | 0.20 | Encuesta de tarifas de Iowa 2026: carro de grano 9.25 USD/acre, cosechar maíz 46.05 |
+  | Renta de cosechadora | 188 000 MXN/día | Supuesto: 4 175 MXN/ha × 4.5 ha/h (G real) × 10 h |
+  | Renta de carro | 37 800 MXN/día | Supuesto: 0.20 × la cosechadora |
+  | Pérdida por día de retraso | 0.2 %/día | Supuesto: ~13 % entre octubre y diciembre en Ohio State (8 experimentos) |
+  | Jornada | 10 h/día | Supuesto |
+  | Campo por defecto | 100 ha | Supuesto (el ejemplo del plan); el Censo Agropecuario no se consultó |
+
+- **Por qué una renta por día y no por hectárea:** en México la maquila se cobra por hectárea, y con ese cobro el costo de cosechar no depende de la flota: más máquinas siempre ganarían, porque terminan antes y pierden menos grano. Por eso la renta por día se deriva de la tarifa por hectárea a la capacidad de una jornada. El supuesto es el de quien renta las máquinas: le pagan por tenerlas ocupadas, trabajen o esperen. Es el dato más incierto y entra a la sensibilidad. F4 puede ofrecer los dos modos de cobro.
+- **Hallazgo para F4:** con el rendimiento de El Pueblito (4.5 t/ha, supuesto de la ficha del cultivo), una hectárea rinde ~23 600 MXN y cuesta ~55 000 MXN producirla. La utilidad del ciclo sale negativa, como reporta la fuente («producir una hectárea cuesta hasta 60 mil pesos y no hay precio seguro»). La recomendación de flota compara la ganancia de la cosecha (ingreso − costos de cosechar), que no depende del costo de producción. La misma fuente da de 7 a 13 t/ha para Jalisco, y conviene revisar el rendimiento de la ficha del cultivo.
+- **Alternativa considerada:** usar tarifas de EE. UU. convertidas a pesos; la tarifa FIRA de Jalisco PV 2024 (3 075 MXN/ha).
+- **Por qué se descartó:** las tarifas de EE. UU. no reflejan el mercado mexicano (solo se usa su proporción carro/cosechadora); el documento de Jalisco 2024 no se pudo abrir y es dos años más viejo.
+
+## 2026-12-01 — Costos y flota F4: costos, ingreso y ganancia desde el trace
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F4).
+- **Decisión:** `datos/finanzas.py` calcula las cuentas en pesos a partir del trace (G realista, con `mundo.segundos_por_tick`) y de la ficha de precios. No toca la simulación, así que cambiar un precio no exige volver a simular.
+  - `toneladas_por_dia(trace, jornada_h)`: los kg de CELDA_COSECHADA agrupados por jornada.
+  - `economia(trace, precios, modo)`: días, renta, diésel, grano perdido por retraso, valor y ganancia de la cosecha, utilidad del ciclo, indicadores por ha y por t, punto de equilibrio y ocio por máquina.
+- **Tres modos de cobro de la renta:**
+  - **«hora» (por defecto):** n · horas / jornada · renta diaria. Mientras la máquina trabaja, equivale a la maquila por hectárea (la renta diaria se derivó de ella); si la flota sobra, el tiempo ocioso también se paga.
+  - **«dia»:** días completos.
+  - **«ha»:** la maquila tal como se cobra en México; no depende de la flota.
+  - **Por qué «hora» y no «dia»:** con días completos, un campo de 6 ha que se cosecha en 0.64 h pagaba un día entero por máquina (452 000 MXN contra 31 000 de la maquila).
+- **Corrección al plan:** el plan restaba la pérdida por retraso del ingreso y además la contaba como costo, así que la restaba dos veces. Ahora el valor de la cosecha son las toneladas entregadas × precio, y la pérdida es solo un costo.
+- **Valores (`anticipada_plus`, seed 0, cobro por hora):**
+
+  | Campo | Flota | Horas | Días | Costo de cosechar | Ganancia de la cosecha | Punto de equilibrio |
+  |---|---|---|---|---|---|---|
+  | G real (25.5 ha) | 1+1 | 5.4 | 1 | 4 787 MXN/ha | 479 891 MXN | 11.40 t/ha |
+  | G real | 2+2 | 2.8 | 1 | 4 960 MXN/ha | 475 457 MXN | 11.44 t/ha |
+  | 100 ha | 1+1 | 17.8 | 2 | 4 072 MXN/ha | 1 936 511 MXN | 11.27 t/ha |
+  | 100 ha | 2+2 | 9.5 | 1 | 4 324 MXN/ha | 1 911 526 MXN | 11.32 t/ha |
+  | 100 ha | 3+3 | 6.5 | 1 | 4 465 MXN/ha | 1 897 490 MXN | 11.34 t/ha |
+
+  - **Coinciden con las fuentes:** el costo de cosechar cae cerca de los 4 175 MXN/ha de FIRA, y el punto de equilibrio cerca de las 11.44 t/ha de FIRA para Sinaloa.
+  - **Utilidad del ciclo negativa:** −36 000 MXN/ha con las 4.5 t/ha de la ficha del cultivo, como ya se había anticipado en F3.
+- **Hallazgo para F5:** en 100 ha, con jornada de 10 h y 0.2 %/día, el tiempo casi no cuesta. 1+1 pierde 0.4 t en 2 días, así que la flota mínima gana por poco (con cobro por hora y por ha). La flota más grande gana cuando el campo es grande (200 ha con 1+1 son 5 días), cuando la pérdida diaria es alta o cuando la jornada es corta. La sensibilidad de F5 tiene que mostrarlo.
+- **Alternativa considerada:** cobrar solo por días completos, como decía el plan; detener la simulación cada noche.
+- **Por qué se descartó:** los días completos dan costos absurdos en campos chicos; detener cada noche cambia mucho el simulador para un efecto pequeño (D3).
+
+## 2026-12-01 — Costos y flota F5: recomendación de flota
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F5).
+- **Decisión:** `datos/flota.py` y `tools/recomendar_flota.py`, con los cinco pasos de D5:
+  1. **Estimación rápida** de todas las flotas hasta 4+4, sin simular: el sistema va al ritmo más lento entre cosechadoras y carros.
+  2. **Candidatas:** la mejor estimada y sus vecinas (±1 cosechadora o carro), hasta 4.
+  3. **Simulación** de las candidatas con `anticipada_plus` y 3 seeds (decisión de F2).
+  4. **Ranking** por ganancia de la cosecha media, con diferencias pareadas por seed e IC 95 %. Si la diferencia contra una más barata no es significativa, se recomienda la más barata y se avisa el empate.
+  5. **Sensibilidad:** cada precio × 0.8 y × 1.2 sobre los mismos traces, sin volver a simular.
+- **Tres supuestos calibrados con simulaciones** (100 ha y 50 ha, `anticipada_plus`, seed 0):
+  - **Eficiencia de campo de la cosechadora, 0.76:** 25.1 t/h contra 32.8 teóricas con 1+1 en 100 ha.
+  - **Interferencia, −4 puntos por cada cosechadora extra:** 0.72 con 2+2 y 0.69 con 3+3. Sin ella todas las flotas gastaban las mismas horas-máquina y la estimación dejaba fuera a 1+1, que es la que más gana.
+  - **Eficiencia del carro, 0.39 de su ciclo ideal** (ir a la bodega, volver, recibir y descargar): en 6 corridas limitadas por carros, cada carro movió de 38 a 52 t/h, cuando el ciclo ideal daba de 103 a 125 t/h.
+  - Con los tres supuestos, la estimación acierta dentro de ±11 % en 12 corridas medidas y nunca se equivoca por más de un día (`tests/test_flota.py`).
+- **Resultados** (cobro por hora, ficha `mexico_2026`):
+
+  | Campo | Candidatas simuladas | Recomendada | Ganancia de la cosecha | Siguiente | Tiempo de cálculo (12 procesos) |
+  |---|---|---|---|---|---|
+  | 50 ha | 1+1, 2+2, 2+1, 3+1 | **1+1** (8.5 h, 1 día) | 990 264 ± 1 584 MXN | 2+2: −12 299 MXN (significativa) | 1 min 54 s |
+  | 100 ha | 1+1, 3+2, 1+2, 2+1 | **1+1** (17.8 h, 2 días) | 1 936 584 ± 2 037 MXN | 3+2: −52 650 MXN (significativa) | 5 min 32 s |
+
+  En los dos campos la recomendación no cambia con ningún precio ±20 %.
+- **Hallazgo (pendiente de decidir con Joel):** con cobro por hora y 0.2 %/día de pérdida, terminar antes casi no vale dinero. Una flota grande paga lo mismo en horas-máquina, más la interferencia y el tiempo ocioso, y solo se ahorra unas toneladas de pérdida. Por eso gana la flota mínima hasta 200 ha (1+1 en 200 ha son 5 días y ~2 t perdidas, unos 11 000 MXN). El plan suponía que el tiempo costaba más. Lo que haría que costara:
+  - un **plazo** (la ventana de cosecha antes de las lluvias o de la siguiente siembra);
+  - **pérdidas que crecen** con el retraso (Ohio State: el 90 % de la pérdida llega después de mediados de noviembre);
+  - una **renta mínima por día** (el maquilero mueve la máquina de un campo a otro).
+
+  Cualquiera de estos cambia el modelo económico, así que se decide antes de seguir.
+- **Alternativa considerada:** simular todas las flotas, sin estimación rápida; recomendar la de mayor ganancia aunque el empate no sea significativo.
+- **Por qué se descartó:** simular 16 flotas en 100 ha tomaría ~20 min; ante un empate, la más barata es la decisión prudente para el dueño.
+
+## 2026-12-01 — Costos y flota: el plazo de cosecha como restricción (decidido con Joel)
+- **Estado:** DECIDIDO. Responde al hallazgo de F5: sin plazo siempre gana la flota mínima.
+- **Decisión de Joel:** el dueño puede tener un plazo fijo (solo consigue rentar las máquinas por 2 días, o tiene que terminar antes de cierta fecha). Una flota que no termina dentro del plazo «no es siquiera una posibilidad».
+- **Cómo se implementó** (`datos/flota.py`, `tools/recomendar_flota.py --plazo-dias N`):
+  - Los días son jornadas de la ficha de precios (10 h por defecto).
+  - Solo entran a las candidatas las flotas que, según la estimación, terminan en el plazo. Si ninguna lo logra, se simulan las más rápidas para confirmarlo.
+  - Una flota simulada se descarta si se pasa del plazo **en cualquiera de sus seeds**: es un límite duro, no un promedio.
+  - Entre las que alcanzan, el ranking es el mismo de F5. Si ninguna alcanza, no se recomienda ninguna, se muestran las más rápidas y se sugiere alargar el plazo o la jornada, o permitir más máquinas.
+  - Con plazo, la sensibilidad a la jornada también cambia qué flotas alcanzan.
+- **Resultados** (cobro por hora, 3 seeds):
+
+  | Campo | Plazo | Recomendada | Descartadas por el plazo | Sensibilidad | Tiempo de cálculo |
+  |---|---|---|---|---|---|
+  | 100 ha | sin plazo | 1+1 (17.8 h, 2 días) | — | no cambia | 5 min 32 s |
+  | 100 ha | 1 día | **2+2** (9.5 h); 3+3 y 3+2 no se distinguen | 1+1 no entra a las candidatas (estimada en 18 h) | con jornada de 8 h: 3+3 | 6 min 40 s |
+  | 200 ha | 2 días | **4+3** (12.4 h, 3 659 196 ± 172 165 MXN); 3+2 no se distingue | 2+2 (23.0 h) y 2+3 (21.3 h): 3 días | con jornada de 12 h: 2+2 | 26 min* |
+
+  \* En paralelo con la de 100 ha.
+- **Por qué un plazo duro y no pérdidas crecientes:** es como decide el dueño («solo tengo la máquina 2 días»), no depende de una curva agronómica incierta y se explica en una línea. Las pérdidas por retraso (0.2 %/día) siguen contando dentro del plazo.
+- **Alternativa considerada:** pérdidas crecientes con el retraso (la curva de Ohio State); renta mínima por día.
+- **Por qué se descartó por ahora:** cualquiera de las dos se puede sumar después; el plazo resuelve el caso que planteó Joel.
+
+## 2026-12-01 — Costos y flota F6: el servidor recibe el campo, la economía y la recomendación
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F6).
+- **Decisión** (`servidor.py`):
+  - **`POST /api/simulaciones`** acepta `{"campo": {"largo_m", "ancho_m"}, "cosechadoras", "carros", "seed", "estrategia"}`: G realista sobre el campo generado (F1), con `anticipada_plus` si no se pide otra.
+  - **`POST /api/economia`** recibe el mismo cuerpo más `modo` y devuelve `datos.finanzas.economia` de esa corrida, que sale de la caché sin volver a simular. **Va en una ruta aparte y no dentro del trace:** el trace sigue siendo el contrato y no lleva campos nuevos.
+  - **`GET /api/campos/limites`:**
+    - lado mínimo de 60 m;
+    - el límite (200 ha) y el valor por defecto (100 ha) de la ficha de precios;
+    - hasta 4 cosechadoras y 4 carros, que son las 8 bases del patio;
+    - plazo máximo de 30 días;
+    - jornada y modos de cobro.
+  - **`POST /api/recomendaciones`** (202, devuelve el `id`) y **`GET /api/recomendaciones/{id}`**:
+    - estado: `en_fila`, `corriendo`, `terminada` o `error`;
+    - avance (corridas hechas de cuántas), lugar en la fila y, al terminar, el resultado de `datos.flota.recomendar` (con plazo).
+- **Una sola recomendación a la vez:** un único hilo trabajador atiende una cola en el orden de llegada, porque cada recomendación ya usa todos los núcleos menos uno. Las recomendaciones viven en memoria y se pierden si el servidor se reinicia.
+- **`spawn` en el pool de procesos de `datos.flota.simular`:** el servidor lo llama desde un hilo, y hacer `fork` de un proceso con hilos puede trabarse.
+- **Verificado:**
+  - con uvicorn real: una recomendación de 6 ha con plazo de 1 día pasa de `en_fila` a `terminada` con su avance (4/4);
+  - pruebas en `tests/test_servidor.py`: límites, campo generado e inválido, economía con la simulación real, fila en orden, avance, error y 404.
+- **Alternativa considerada:** meter la economía dentro del trace; un hilo por recomendación.
+- **Por qué se descartó:** la economía depende de precios que cambian, no de la simulación; con un hilo por recomendación esperando un mismo candado, no se respeta el orden de llegada.
+
+## 2026-12-01 — Costos y flota F7: dashboard económico y de flota
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F7).
+- **Decisión:** `viz/dashboard_finanzas.py` genera una página HTML sola: estilo del dashboard de las corridas (`viz/dashboard.py`), gráficas PNG incrustadas, sin archivos ni red, así que se puede compartir o imprimir. No hace cuentas propias: muestra lo que devuelven `datos.finanzas.economia` y `datos.flota.recomendar`.
+  - **Una simulación:**
+    - 9 indicadores: días, costo de cosechar (por ha y por t), ganancia y margen, valor del grano, utilidad del ciclo, punto de equilibrio, grano perdido, diésel y ritmo;
+    - desglose de costos, toneladas por día con lo perdido y ocio por máquina.
+  - **Una recomendación:**
+    - la flota recomendada, con su ganancia ± IC, costo y tiempo, y la nota de empate;
+    - la gráfica de ganancia contra horas, con la línea del plazo y las flotas descartadas;
+    - la tabla de flotas con su estimación, las descartadas por el plazo y la sensibilidad.
+  - **Las dos:** el origen de cada precio (cita y fecha de la fuente, o el supuesto).
+  - **Servidor**, para que Unity la abra con `Application.OpenURL` (F8):
+    - `GET /dashboard/{id}`: la página de una recomendación; mientras corre, una página que se recarga cada 5 s con el avance (202);
+    - `GET /dashboard/simulacion?largo_m=&ancho_m=&cosechadoras=&carros=&seed=&modo=`: la página de una corrida.
+- **Gráficas:**
+  - una sola serie por gráfica (el verde del dashboard), con rejilla tenue y etiquetas selectivas;
+  - la flota recomendada se distingue por forma (rombo) y por su etiqueta, no solo por color;
+  - cada gráfica tiene al lado su tabla con los mismos datos;
+  - las barras de toneladas por día tienen un ancho tope (al menos 5 lugares), porque con una sola jornada la barra llenaba todo.
+- **Alternativa considerada:** gráficas interactivas en SVG con tooltips; meter el dashboard en Unity.
+- **Por qué se descartó:** el dashboard de las corridas ya usa PNG incrustado y debe abrirse sin servidor e imprimirse; Joel pidió elegir en Unity y ver el detalle en el navegador.
+
+## 2026-12-01 — Costos y flota F8: panel «Campo nuevo» en Unity
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F8; GioMax102/harvest-simu-visualization #15).
+- **Decisión:** Unity arma las peticiones y muestra los resultados; el servidor simula, hace las cuentas y recomienda.
+  - **Botón «Campo nuevo»** en la barra superior, que abre el panel.
+  - **El panel:** largo, ancho, plazo (vacío = sin plazo), cosechadoras y carros, con las hectáreas y las horas de cosecha del plazo a la vista.
+  - **Botones:**
+    - **Simular:** `POST /api/simulaciones` con `campo`, y reproduce la corrida.
+    - **Recomendar flota:** `POST /api/recomendaciones`, y consulta el avance cada 2 s.
+    - **Reproducir recomendada:** simula la flota recomendada.
+    - **Dashboard:** abre `/dashboard/…` con `Application.OpenURL`.
+  - **Validación antes de pedir nada,** con los límites de `/api/campos/limites`. Los errores del servidor (`detail` de FastAPI) se muestran legibles.
+- **Construcción:** la lógica pura está en `FieldRequests` (sin red ni Unity: EditMode) y el panel en `FieldPanel`. `HarvestHudBuilder` construye el panel, y `Harvest Sim > Agregar panel Campo nuevo` lo agrega a la escena sin reconstruir el HUD: 298 objetos nuevos, ninguno quitado.
+- **Verificado:**
+  - EditMode 108/108 y PlayMode 14/14;
+  - una prueba PlayMode de punta a punta con el servidor real: simula 6 ha y recomienda con plazo de 1 día, en 5.6 s; se omite si no hay servidor;
+  - la captura con `-captureHud` (`docs/figuras/finanzas/unity_campo_nuevo.jpg`).
+
+![Panel «Campo nuevo» en Unity](figuras/finanzas/unity_campo_nuevo.jpg)
+
+- **Alternativa considerada:** que Unity calcule la economía o la estimación; reconstruir todo el HUD con «Actualizar escena realista».
+- **Por qué se descartó:** Python es la única fuente de verdad; reconstruir el HUD reescribe la escena entera y la iluminación.

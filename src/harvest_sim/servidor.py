@@ -13,27 +13,46 @@ Rutas:
                                                                # las aprendidas solo si tienen tabla entrenada)
     GET  /api/escenarios/{nombre}/trace?seed=0&estrategia=base
     POST /api/simulaciones   {"config": {...}}  o  {"escenario", "estrategia", "seed", "cambios"}
+                             o  {"campo": {"largo_m", "ancho_m"}, "cosechadoras", "carros", "seed", "estrategia"}
 
-Errores: 404 escenario desconocido; 422 configuración, estrategia o trace inválidos (con la lista de
-errores); 503 si la simulación aún no está disponible.
+Costos y flota (plan docs/planes/plan_finanzas_flota.md, F6):
+    GET  /api/campos/limites                                   # lados, hectáreas, flota y plazo permitidos
+    POST /api/economia       (el mismo cuerpo que /api/simulaciones) + "modo"   # pesos de esa corrida (caché)
+    POST /api/recomendaciones {"campo", "plazo_dias", "max_cosechadoras", "max_carros", "seeds", ...} -> {"id"}
+    GET  /api/recomendaciones/{id}                             # estado, avance, lugar en la fila y resultado
+    GET  /dashboard/simulacion?largo_m=&ancho_m=&cosechadoras=&carros=&seed=&modo=   # página económica (F7)
+    GET  /dashboard/{id}                                       # página de una recomendación (F7)
+
+Errores: 404 escenario o recomendación desconocidos; 422 configuración, estrategia, campo o trace inválidos (con
+la lista de errores); 503 si la simulación aún no está disponible.
+
+Las recomendaciones corren de una en una en segundo plano (cada una ya usa varios procesos); las demás esperan en
+fila y su estado dice su lugar. Viven en memoria: se pierden si el servidor se reinicia.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
+import queue
+import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .aprendizaje import ruta_tabla
 from .datos.experimentos import ESTRATEGIAS, ESTRATEGIAS_APRENDIDAS, aplicar_estrategia, simulador_real
 from .datos.formato import SCHEMA_VERSION
 from .datos.validacion import validar_trace
+from .datos.finanzas import MODOS_DE_COBRO, economia
+from .fichas import cargar_precios
+from .mapa.rectangulo import ANCHO_MINIMO_CELDAS, TAMANO_CELDA_M
 
 RAIZ = Path(__file__).resolve().parents[2]
 TAMANO_CACHE = 64
@@ -41,13 +60,71 @@ TAMANO_CACHE = 64
 ORIGENES_LOCALES = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
 
 
+MAX_COSECHADORAS = MAX_CARROS = 4  # el patio del campo generado tiene 8 bases
+MAX_PLAZO_DIAS = 30
+
+
+class Campo(BaseModel):
+    largo_m: float = Field(gt=0)
+    ancho_m: float = Field(gt=0)
+
+
 class Simulacion(BaseModel):
-    """Cuerpo de POST /api/simulaciones: una configuración completa, o un escenario con cambios."""
+    """Cuerpo de POST /api/simulaciones: una configuración completa, un escenario con cambios o un campo generado
+    (G realista con máquinas reales; estrategia anticipada_plus si no se pide otra)."""
     config: dict | None = None
     escenario: str | None = None
     estrategia: str | None = None
     seed: int | None = Field(default=None, ge=0)
     cambios: dict = Field(default_factory=dict)
+    campo: Campo | None = None
+    cosechadoras: int = Field(default=2, ge=1, le=MAX_COSECHADORAS)
+    carros: int = Field(default=2, ge=1, le=MAX_CARROS)
+
+
+class Economia(Simulacion):
+    modo: str = "hora"
+
+
+class Recomendacion(BaseModel):
+    campo: Campo
+    plazo_dias: int | None = Field(default=None, ge=1, le=MAX_PLAZO_DIAS)
+    max_cosechadoras: int = Field(default=MAX_COSECHADORAS, ge=1, le=MAX_COSECHADORAS)
+    max_carros: int = Field(default=MAX_CARROS, ge=1, le=MAX_CARROS)
+    seeds: int = Field(default=3, ge=1, le=10)
+    max_candidatas: int = Field(default=4, ge=1, le=16)
+    modo: str = "hora"
+
+
+def _dashboard_finanzas():
+    """viz/dashboard_finanzas.py (vive fuera del paquete, como las demás vistas)."""
+    import importlib.util
+    import sys
+
+    ruta = RAIZ / "viz" / "dashboard_finanzas.py"
+    if "dashboard_finanzas" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("dashboard_finanzas", ruta)
+        modulo = importlib.util.module_from_spec(spec)
+        sys.modules["dashboard_finanzas"] = modulo
+        spec.loader.exec_module(modulo)
+    return sys.modules["dashboard_finanzas"]
+
+
+def _pagina_de_espera(estado: dict) -> str:
+    avance = estado["avance"]
+    detalle = (f"lugar {estado['lugar_en_fila']} en la fila" if estado["estado"] == "en_fila"
+               else f"{avance['hechas']} de {avance['total'] or '?'} corridas")
+    return ('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">'
+            '<title>Recomendación en curso</title></head><body style="font:18px system-ui;margin:48px;color:#20372d;'
+            f'background:#f5f3e9"><h1>Recomendación {estado["id"]} en curso</h1><p>{detalle}. La página se '
+            'actualiza sola cada 5 s.</p></body></html>')
+
+
+def recomendador_real(campo: dict, precios: dict, opciones: dict, avance) -> dict:
+    """La recomendación de datos/flota.py con todos los núcleos menos uno."""
+    from .datos.flota import recomendar
+    procesos = max(1, (os.cpu_count() or 2) - 1)
+    return recomendar(campo["largo_m"], campo["ancho_m"], precios, procesos=procesos, avance=avance, **opciones)
 
 
 def simulador_ejemplo(config: dict) -> dict:
@@ -70,13 +147,50 @@ def _parametros(config: dict) -> dict:
 
 
 def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: str | Path | None = None,
-              nombre_simulador: str | None = None) -> FastAPI:
-    """Crea la aplicación. `simulador(config_dict) -> trace` es inyectable (pruebas y modo de ejemplo)."""
+              nombre_simulador: str | None = None, recomendador: Callable | None = None,
+              precios: dict | None = None) -> FastAPI:
+    """Crea la aplicación. `simulador(config_dict) -> trace` y `recomendador(campo, precios, opciones, avance) ->
+    resultado` son inyectables (pruebas y modo de ejemplo); `precios` es la ficha ya cargada (F3)."""
     if simulador is None:
         modo = os.environ.get("HARVEST_SIMULADOR", "real")
         simulador, nombre_simulador = (simulador_ejemplo, "ejemplo") if modo == "ejemplo" else (simulador_real, "real")
     carpeta = Path(carpeta_config) if carpeta_config else RAIZ / "config"
     cache: OrderedDict[str, dict] = OrderedDict()
+    recomendador = recomendador or recomendador_real
+    ficha = precios
+    recomendaciones: dict[str, dict] = {}
+    fila: list[str] = []  # ids en espera, en orden; la que corre ya no está aquí
+    candado = threading.Lock()  # protege `fila` y `recomendaciones` entre los hilos de las peticiones y el trabajador
+    pendientes: queue.Queue[str] = queue.Queue()
+    trabajador: list[threading.Thread] = []
+    contador = itertools.count(1)
+
+    def precios_de() -> dict:
+        nonlocal ficha
+        if ficha is None:
+            ficha = cargar_precios()
+        return ficha
+
+    def validar_campo(campo: Campo) -> dict:
+        minimo = ANCHO_MINIMO_CELDAS * TAMANO_CELDA_M
+        ha = campo.largo_m * campo.ancho_m / 1e4
+        errores = []
+        if min(campo.largo_m, campo.ancho_m) < minimo:
+            errores.append(f"el lado más corto debe medir al menos {minimo:.0f} m")
+        if ha > precios_de()["limite_ha"]:
+            errores.append(f"el campo mide {ha:.1f} ha y el límite es {precios_de()['limite_ha']:g} ha")
+        if errores:
+            raise HTTPException(422, {"mensaje": "campo inválido", "errores": errores})
+        return {"largo_m": campo.largo_m, "ancho_m": campo.ancho_m}
+
+    def config_de_campo(cuerpo: Simulacion) -> dict:
+        from .datos.flota import config_de_campo as armar
+        campo = validar_campo(cuerpo.campo)
+        config = armar(campo["largo_m"], campo["ancho_m"], cuerpo.cosechadoras, cuerpo.carros, cuerpo.seed or 0)
+        try:
+            return aplicar_estrategia(config, cuerpo.estrategia or "anticipada_plus")
+        except ValueError as exc:
+            raise HTTPException(422, {"mensaje": "estrategia inválida", "errores": [str(exc)]}) from exc
 
     app = FastAPI(title="harvest_sim", version=SCHEMA_VERSION,
                   description="Corre simulaciones de harvest_sim y entrega traces validados.")
@@ -143,8 +257,9 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
                            estrategia: str | None = None) -> dict:
         return correr(config_de(nombre, estrategia, seed, {}))
 
-    @app.post("/api/simulaciones")
-    def simular(cuerpo: Simulacion) -> dict:
+    def config_de_cuerpo(cuerpo: Simulacion) -> dict:
+        if cuerpo.campo is not None:
+            return config_de_campo(cuerpo)
         if cuerpo.config is not None:
             config = dict(cuerpo.config)
             if cuerpo.estrategia is not None:
@@ -154,10 +269,118 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
                     raise HTTPException(422, {"mensaje": "estrategia inválida", "errores": [str(exc)]}) from exc
             if cuerpo.seed is not None:
                 config["seed"] = cuerpo.seed
-            return correr(config)
+            return config
         if cuerpo.escenario is None:
-            raise HTTPException(422, {"mensaje": "falta config o escenario", "errores": []})
-        return correr(config_de(cuerpo.escenario, cuerpo.estrategia, cuerpo.seed, cuerpo.cambios))
+            raise HTTPException(422, {"mensaje": "falta config, escenario o campo", "errores": []})
+        return config_de(cuerpo.escenario, cuerpo.estrategia, cuerpo.seed, cuerpo.cambios)
+
+    @app.post("/api/simulaciones")
+    def simular(cuerpo: Simulacion) -> dict:
+        return correr(config_de_cuerpo(cuerpo))
+
+    # ---------------------------------------------------------------- costos y flota (F6)
+
+    def modo_valido(modo: str) -> str:
+        if modo not in MODOS_DE_COBRO:
+            raise HTTPException(422, {"mensaje": "modo de cobro inválido", "errores": [f"use uno de {MODOS_DE_COBRO}"]})
+        return modo
+
+    @app.get("/api/campos/limites")
+    def limites() -> dict:
+        p = precios_de()
+        return {"lado_minimo_m": ANCHO_MINIMO_CELDAS * TAMANO_CELDA_M, "hectareas_max": p["limite_ha"],
+                "hectareas_por_defecto": p["area_por_defecto_ha"], "max_cosechadoras": MAX_COSECHADORAS,
+                "max_carros": MAX_CARROS, "plazo_dias_max": MAX_PLAZO_DIAS, "jornada_h": p["jornada_h"],
+                "modos_de_cobro": list(MODOS_DE_COBRO), "precios": p["modelo"]}
+
+    @app.post("/api/economia")
+    def economia_de(cuerpo: Economia) -> dict:
+        modo = modo_valido(cuerpo.modo)
+        trace = correr(config_de_cuerpo(cuerpo))
+        try:
+            return economia(trace, precios_de(), modo)
+        except ValueError as exc:  # un escenario sin tiempo real (A–G sin `real`) no tiene pesos
+            raise HTTPException(422, {"mensaje": "sin cuentas en pesos", "errores": [str(exc)]}) from exc
+
+    def estado_publico(rid: str) -> dict:
+        with candado:
+            r = recomendaciones[rid]
+            datos = {k: v for k, v in r.items() if k != "opciones"}
+            datos["avance"] = dict(r["avance"])
+            if r["estado"] == "en_fila":
+                datos["lugar_en_fila"] = fila.index(rid) + 1
+        return datos
+
+    def trabajar() -> None:
+        """Un solo trabajador: las recomendaciones corren de una en una, en el orden en que llegaron (cada una ya
+        usa todos los núcleos)."""
+        while True:
+            rid = pendientes.get()
+            with candado:
+                fila.remove(rid)
+                r = recomendaciones[rid]
+                r["estado"] = "corriendo"
+
+            def avance(hechas: int, total: int) -> None:
+                with candado:
+                    r["avance"] = {"hechas": hechas, "total": total}
+            try:
+                resultado = recomendador(r["campo"], precios_de(), r["opciones"], avance)
+                with candado:
+                    r["resultado"], r["estado"] = resultado, "terminada"
+            except Exception as exc:  # noqa: BLE001 — el error se reporta al cliente en el estado
+                with candado:
+                    r["estado"], r["error"] = "error", str(exc)
+            pendientes.task_done()
+
+    @app.post("/api/recomendaciones", status_code=202)
+    def nueva_recomendacion(cuerpo: Recomendacion) -> dict:
+        campo = validar_campo(cuerpo.campo)
+        modo_valido(cuerpo.modo)
+        rid = f"r{next(contador)}"
+        opciones = {"plazo_dias": cuerpo.plazo_dias, "max_cosechadoras": cuerpo.max_cosechadoras,
+                    "max_carros": cuerpo.max_carros, "seeds": cuerpo.seeds, "max_candidatas": cuerpo.max_candidatas,
+                    "modo": cuerpo.modo}
+        with candado:
+            recomendaciones[rid] = {"id": rid, "estado": "en_fila", "campo": campo,
+                                    "plazo_dias": cuerpo.plazo_dias, "avance": {"hechas": 0, "total": None},
+                                    "resultado": None, "error": None, "opciones": opciones}
+            fila.append(rid)
+            if not trabajador:
+                trabajador.append(threading.Thread(target=trabajar, daemon=True, name="recomendaciones"))
+                trabajador[0].start()
+        estado = estado_publico(rid)
+        pendientes.put(rid)
+        return estado
+
+    @app.get("/dashboard/simulacion", response_class=HTMLResponse)
+    def dashboard_simulacion(largo_m: float, ancho_m: float, cosechadoras: int = 2, carros: int = 2,
+                             seed: int = Query(default=0, ge=0), estrategia: str | None = None,
+                             modo: str = "hora") -> str:
+        try:
+            cuerpo = Economia(campo=Campo(largo_m=largo_m, ancho_m=ancho_m), cosechadoras=cosechadoras,
+                              carros=carros, seed=seed, estrategia=estrategia, modo=modo)
+        except ValueError as exc:  # pydantic: medidas o flota fuera de rango
+            raise HTTPException(422, {"mensaje": "parámetros inválidos", "errores": [str(exc)]}) from exc
+        e = economia_de(cuerpo)
+        return _dashboard_finanzas().pagina_simulacion(e, precios_de())
+
+    @app.get("/dashboard/{rid}", response_class=HTMLResponse)
+    def dashboard_recomendacion(rid: str):
+        estado = ver_recomendacion(rid)
+        if estado["estado"] == "error":
+            raise HTTPException(500, f"la recomendación {rid} falló: {estado['error']}")
+        if estado["estado"] != "terminada":
+            return HTMLResponse(_pagina_de_espera(estado), status_code=202)
+        return _dashboard_finanzas().pagina_recomendacion(estado["resultado"], precios_de())
+
+    @app.get("/api/recomendaciones/{rid}")
+    def ver_recomendacion(rid: str) -> dict:
+        with candado:
+            existe = rid in recomendaciones
+        if not existe:
+            raise HTTPException(404, f"recomendación {rid!r} no existe")
+        return estado_publico(rid)
 
     return app
 

@@ -12,27 +12,31 @@ from __future__ import annotations
 
 import re
 
-# unidad -> (factor a SI, dimensión). Dimensión = exponentes de (m, kg, s, W) como tupla.
+# unidad -> (factor a SI, dimensión). Dimensión = exponentes de (m, kg, s, W, MXN) como tupla. El peso mexicano
+# (MXN) es una dimensión más para las fichas de precios (plan de costos y flota, F3); no se convierte a otra moneda.
 _BASE: dict[str, tuple[float, tuple[int, int, int, int]]] = {
-    "m": (1.0, (1, 0, 0, 0)),
-    "mm": (1e-3, (1, 0, 0, 0)),
-    "km": (1e3, (1, 0, 0, 0)),
-    "in": (0.0254, (1, 0, 0, 0)),
-    "ha": (1e4, (2, 0, 0, 0)),
-    "L": (1e-3, (3, 0, 0, 0)),
-    "m3": (1.0, (3, 0, 0, 0)),
-    "bu": (35.2391e-3, (3, 0, 0, 0)),
-    "kg": (1.0, (0, 1, 0, 0)),
-    "g": (1e-3, (0, 1, 0, 0)),
-    "t": (1e3, (0, 1, 0, 0)),
-    "lb": (0.45359237, (0, 1, 0, 0)),
-    "s": (1.0, (0, 0, 1, 0)),
-    "min": (60.0, (0, 0, 1, 0)),
-    "h": (3600.0, (0, 0, 1, 0)),
-    "W": (1.0, (0, 0, 0, 1)),
-    "kW": (1e3, (0, 0, 0, 1)),
-    "hp": (745.69987, (0, 0, 0, 1)),
-    "kWh": (3.6e6, (0, 0, 1, 1)),
+    "m": (1.0, (1, 0, 0, 0, 0)),
+    "mm": (1e-3, (1, 0, 0, 0, 0)),
+    "km": (1e3, (1, 0, 0, 0, 0)),
+    "in": (0.0254, (1, 0, 0, 0, 0)),
+    "ha": (1e4, (2, 0, 0, 0, 0)),
+    "L": (1e-3, (3, 0, 0, 0, 0)),
+    "m3": (1.0, (3, 0, 0, 0, 0)),
+    "bu": (35.2391e-3, (3, 0, 0, 0, 0)),
+    "kg": (1.0, (0, 1, 0, 0, 0)),
+    "g": (1e-3, (0, 1, 0, 0, 0)),
+    "t": (1e3, (0, 1, 0, 0, 0)),
+    "lb": (0.45359237, (0, 1, 0, 0, 0)),
+    "s": (1.0, (0, 0, 1, 0, 0)),
+    "min": (60.0, (0, 0, 1, 0, 0)),
+    "h": (3600.0, (0, 0, 1, 0, 0)),
+    "W": (1.0, (0, 0, 0, 1, 0)),
+    "kW": (1e3, (0, 0, 0, 1, 0)),
+    "hp": (745.69987, (0, 0, 0, 1, 0)),
+    "kWh": (3.6e6, (0, 0, 1, 1, 0)),
+    "día": (86400.0, (0, 0, 1, 0, 0)),
+    "%": (0.01, (0, 0, 0, 0, 0)),
+    "MXN": (1.0, (0, 0, 0, 0, 1)),
 }
 
 _PATRON = re.compile(r"^\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(.*?)\s*$")
@@ -41,7 +45,7 @@ _PATRON = re.compile(r"^\s*([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*(.*?)\s*$")
 def _factor(unidad: str) -> tuple[float, tuple[int, ...]]:
     """Factor y dimensión de una unidad compuesta con un solo «/» (por ejemplo L/s, bu/min, g/kWh, t/ha)."""
     if not unidad:
-        return 1.0, (0, 0, 0, 0)
+        return 1.0, (0, 0, 0, 0, 0)
     partes = unidad.split("/")
     if len(partes) > 2:
         raise ValueError(f"unidad no soportada: {unidad!r} (solo un '/')")
@@ -63,7 +67,7 @@ def a_si(texto: str) -> float:
 
 
 def dimension(texto: str) -> tuple[int, ...]:
-    """Exponentes (m, kg, s, W) de la unidad del texto; () para adimensional se devuelve (0, 0, 0, 0)."""
+    """Exponentes (m, kg, s, W, MXN) de la unidad del texto; un adimensional da (0, 0, 0, 0, 0)."""
     m = _PATRON.match(str(texto))
     if not m:
         raise ValueError(f"valor sin número: {texto!r}")
@@ -71,13 +75,19 @@ def dimension(texto: str) -> tuple[int, ...]:
 
 
 # dimensiones con nombre, para declarar lo que espera cada campo de una ficha
-LONGITUD = (1, 0, 0, 0)
-VOLUMEN = (3, 0, 0, 0)
-MASA = (0, 1, 0, 0)
-POTENCIA = (0, 0, 0, 1)
-VELOCIDAD = (1, 0, -1, 0)
-CAUDAL = (3, 0, -1, 0)
-MASA_POR_AREA = (-2, 1, 0, 0)
-MASA_POR_ENERGIA = (0, 1, -1, -1)   # g/kWh
-MASA_POR_VOLUMEN = (-3, 1, 0, 0)
-ADIMENSIONAL = (0, 0, 0, 0)
+LONGITUD = (1, 0, 0, 0, 0)
+VOLUMEN = (3, 0, 0, 0, 0)
+MASA = (0, 1, 0, 0, 0)
+POTENCIA = (0, 0, 0, 1, 0)
+VELOCIDAD = (1, 0, -1, 0, 0)
+CAUDAL = (3, 0, -1, 0, 0)
+MASA_POR_AREA = (-2, 1, 0, 0, 0)
+MASA_POR_ENERGIA = (0, 1, -1, -1, 0)   # g/kWh
+MASA_POR_VOLUMEN = (-3, 1, 0, 0, 0)
+ADIMENSIONAL = (0, 0, 0, 0, 0)
+AREA = (2, 0, 0, 0, 0)
+POR_TIEMPO = (0, 0, -1, 0, 0)          # %/día
+DINERO_POR_TIEMPO = (0, 0, -1, 0, 1)   # MXN/día
+DINERO_POR_AREA = (-2, 0, 0, 0, 1)     # MXN/ha
+DINERO_POR_VOLUMEN = (-3, 0, 0, 0, 1)  # MXN/L
+DINERO_POR_MASA = (0, -1, 0, 0, 1)     # MXN/t
