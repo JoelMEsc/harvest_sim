@@ -277,3 +277,72 @@ Plan: `docs/planes/plan_g_realista.md`; resultados: `docs/resultados_g_real.md`.
 **Métricas** (solo en 2.5): `tiempo_completacion_h`, `tiempo_ocioso_total_h`, `toneladas_entregadas`, `hectareas`, `ha_por_hora`, `ha_por_hora_por_cosechadora`, `litros_por_ha` y `litros_por_tonelada`. `eficiencia_campo` se multiplica por k de cosecha.
 
 **Unity** interpola el cruce de cada celda durante sus k ticks (`CellSpans`) y muestra el reloj real y las cargas en toneladas.
+
+## 16. Costos y recomendación de flota (RF)
+
+Plan: `docs/planes/plan_finanzas_flota.md`; resultados: `docs/resultados_finanzas.md`. Nada de esto cambia A–G ni G realista: el campo generado es una sección nueva, y el dinero se calcula fuera de la simulación, desde el trace.
+
+**Campo generado** (`campo` en lugar de `mapa`, solo con `real`):
+- `{"campo": {"largo_m": 1000, "ancho_m": 1000}}`. `mapa/rectangulo.mapa_rectangular` arma en memoria un mapa con el formato del §5:
+  - un lote «A», con las hileras a lo largo del lado largo;
+  - un camino perimetral;
+  - un patio en la fila 0, con la bodega y 8 bases.
+- El lado más corto mide al menos 60 m (5 pasadas).
+- Con `real`, las zonas de las cosechadoras son bandas con el mismo número de celdas (±1 fila).
+
+**Ficha de precios** (`config/precios/*.json`, `tipo: "precios"`): cada dato es `{"valor", "fuente" | "supuesto"}`, como en las fichas de máquinas. `unidades` reconoce `MXN`, `día` y `%`. `fichas.cargar_precios` devuelve:
+
+| Clave | Unidad | Significado |
+|---|---|---|
+| `tarifa_cosecha_ha` | MXN/ha | Maquila de cosecha |
+| `proporcion_carro` | — | Costo del carro / costo de la cosechadora |
+| `renta_cosechadora_dia`, `renta_carro_dia` | MXN por jornada | Renta con operador |
+| `renta_incluye_diesel` | sí/no | Si no, el diésel de la corrida se cobra a `precio_diesel_l` |
+| `precio_diesel_l`, `precio_maiz_t` | MXN/L, MXN/t | |
+| `perdida_por_dia` | fracción por día | Grano que se pierde por cada día que espera en el campo |
+| `jornada_h` | h | Horas de cosecha por día |
+| `costo_produccion_ha` | MXN/ha | Para la utilidad del ciclo; igual con cualquier flota |
+| `limite_ha`, `area_por_defecto_ha` | ha | Tamaño máximo (Ley Agraria) y el de ejemplo |
+
+**Economía de una corrida** (`datos.finanzas.economia(trace, precios, modo)`; exige `mundo.segundos_por_tick`):
+- **Días:** `ceil(horas / jornada)`. El tick t cae en el día `floor(t · dt / (jornada · 3600))`.
+- **Renta, según el modo de cobro:**
+  - `"hora"` (por defecto): n · horas / jornada · renta;
+  - `"dia"`: n · días · renta;
+  - `"ha"`: tarifa · ha, y la proporción del carro sobre eso.
+- **Pérdida por retraso:** Σ_d toneladas cosechadas el día d × p × d; el día 0 no pierde.
+- **Valor de la cosecha:** toneladas entregadas × precio.
+- **Ganancia de la cosecha:** valor − renta − diésel − pérdidas.
+- **Utilidad del ciclo:** ganancia − costo de producción × ha.
+- **Además:** costo y ganancia por ha y por t, margen, punto de equilibrio (t/ha), toneladas por día y ocio por máquina.
+
+**Recomendación** (`datos.flota.recomendar(largo, ancho, precios, ..., plazo_dias=None)`):
+1. Estima todas las flotas hasta `max_cosechadoras` × `max_carros`.
+   - Ritmo de una cosechadora: rendimiento × ancho × velocidad × 0.76 × (1 − 0.04 por cada cosechadora extra).
+   - Ritmo de un carro: capacidad / ciclo × 0.39.
+   - El sistema va al ritmo del más lento.
+2. **Candidatas:** la mejor estimada que cabe en el plazo y sus vecinas, hasta `max_candidatas`.
+3. Simula cada candidata con `anticipada_plus` y `seeds` seeds; el pool de procesos usa `spawn`.
+4. **Ranking** por ganancia media.
+   - Diferencias pareadas por seed contra la mejor, con IC 95 % (`significativa` si su límite inferior es > 0).
+   - Si una más barata no es significativamente peor, se recomienda la más barata (`empate`).
+5. **Plazo:** una flota que pasa de `plazo_dias` jornadas en alguna seed va a `fuera_de_plazo`. Si ninguna alcanza, `recomendada` es `null`.
+6. **Sensibilidad:** cada precio de `PRECIOS_SENSIBLES` × 0.8 y × 1.2, sobre los mismos traces.
+
+**Servidor** (§14 de la segunda entrega, más estas rutas):
+
+| Ruta | Entrada | Salida |
+|---|---|---|
+| `POST /api/simulaciones` | `{"campo", "cosechadoras", "carros", "seed", "estrategia"}` | El trace (2.5) |
+| `POST /api/economia` | El mismo cuerpo, más `modo` | `economia(...)` de esa corrida (de la caché) |
+| `GET /api/campos/limites` | — | Lado mínimo, ha máximas y por defecto, flota y plazo máximos, jornada, modos de cobro |
+| `POST /api/recomendaciones` | `{"campo", "plazo_dias", "max_cosechadoras", "max_carros", "seeds", "max_candidatas", "modo"}` | 202 con `id` y `estado: "en_fila"` |
+| `GET /api/recomendaciones/{id}` | — | `estado` (`en_fila`, `corriendo`, `terminada`, `error`), `avance {hechas, total}`, `lugar_en_fila`, `resultado`, `error` |
+| `GET /dashboard/{id}` | — | Página de la recomendación; mientras corre, una página de espera (202) que se recarga sola |
+| `GET /dashboard/simulacion` | `largo_m`, `ancho_m`, `cosechadoras`, `carros`, `seed`, `modo` | Página económica de esa corrida |
+
+Las recomendaciones corren de una en una, en orden de llegada, y viven en memoria.
+
+**Unity** (harvest-simu-visualization #15): el panel «Campo nuevo» solo arma y muestra (`FieldRequests`, `FieldPanel`):
+- valida contra `/api/campos/limites`;
+- simula, pide la recomendación con su avance, reproduce la recomendada y abre el dashboard con `Application.OpenURL`.
