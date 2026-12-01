@@ -620,8 +620,13 @@ class Cosechadora:
             return False
         if self._base is None or self.posicion == self._base:
             return False
-        ruta = mundo.ruta_bfs(self.posicion, self._base, mundo.bloqueadas_fijas(self.agent_id))
-        distancia = len(ruta) if ruta is not None else abs(self.posicion[0] - self._base[0]) + abs(self.posicion[1] - self._base[1])
+        if hasattr(mundo, "distancia_fija"):
+            distancia = mundo.distancia_fija(self.agent_id, self.posicion, self._base)
+        else:
+            ruta = mundo.ruta_bfs(self.posicion, self._base, mundo.bloqueadas_fijas(self.agent_id))
+            distancia = None if ruta is None else len(ruta)
+        if distancia is None:
+            distancia = abs(self.posicion[0] - self._base[0]) + abs(self.posicion[1] - self._base[1])
         litros = mundo.combustible_para(self.agent_id, distancia + (distancia + 3) // 4, 2)
         return self.combustible - litros < mundo.config.combustible["reserva"] * self.tanque
 

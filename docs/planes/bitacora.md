@@ -174,3 +174,26 @@
     - La panorámica negra era el primer render en batch: terreno, pasto y maíz en negro (brillo 7 de 255). Se corrigió con `WarmUp` (3 renders descartados): ahora da 122 y las demás tomas no cambian.
     - Las pruebas de Unity dejan dos archivos de ruido: `Placa_Agente.mat` y el atlas dinámico de `LiberationSans SDF - Fallback.asset`. Se restauran con git.
   - **Sigue K5** (`development` → `main`): es la entrega y se confirma con Joel.
+- **2026-11-30, G realista (R0–R7, harvest_sim #47–#51, Unity #14):**
+  - Máquinas reales con fuente (fichas), tiempo real (k ticks por celda), rendimiento en kg, diésel por tiempo, trace 2.5 y métricas en horas, toneladas y litros.
+  - Resultados (`docs/resultados_g_real.md`):
+    - `anticipada_plus`: 2.84 h y 6 min de ocio, contra 3.10 h y 33 min de la base (20 seeds).
+    - Descarga en marcha: −2.4 % de tiempo, pero +85 % de ocio y +17 % de diésel.
+    - Sensibilidad: el carro vacío a 10 km/h en lugar de 15 multiplica el ocio por 2.5.
+  - Corrección: con descarga en marcha, la cita del carro quedaba en el paso de la cosechadora (seeds 7–9).
+- **2026-11-30, recomendación de flota (RF):**
+  - Plan F1–F9 en `docs/planes/plan_finanzas_flota.md` (#52).
+  - **F1 (#53):** campo rectangular generado (`campo`) y reparto balanceado entre cosechadoras con `real`.
+  - Observación: en 6 ha, 2 de 10 corridas con despacho anticipado registraban un `BLOQUEO` (espera larga).
+- **2026-12-01, F2 (tiempo de cálculo):**
+  - Medición del 30 nov: 100 ha con 1+1 en 567 s; 100 ha con 2+2 y 200 ha no terminaban (se detuvieron a mano).
+  - **No terminaban por atascos, no por lentitud:**
+    - un carro en la bodega y otro en su única entrada;
+    - dos carros de frente en un pasillo de una celda;
+    - dos cargados tapando la salida de la bodega al vacío que estaba adentro.
+  - Tres reglas nuevas, solo con `real` (detalle en `docs/decisiones.md`, 2026-12-01).
+  - Optimización de las rutas con huellas idénticas: 50 ha pasa de 155 s a ~52 s; 100 ha con 2+2 tarda 200 s.
+  - **Verificación:** 18 corridas de 10 a 200 ha, flotas de 1+2 a 4+4, todas al 100 %.
+  - **Decisión:** s = 3 seeds y hasta 4 candidatas.
+  - Cómo se encontró cada atasco: una sonda que guarda el estado de cada agente por tick y se detiene tras N `BLOQUEO` seguidos; se compara con el código anterior en un `git worktree` aparte.
+  - **Sigue F3:** ficha de precios con fuentes.

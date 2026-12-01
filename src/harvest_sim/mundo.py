@@ -156,6 +156,25 @@ class Mundo:
             fijas.add(self.bodega)
         return fijas
 
+    def distancia_fija(self, agent_id: str, origen: Celda, destino: Celda) -> int | None:
+        """len(ruta_bfs(origen, destino, bloqueadas_fijas(agent_id))), o None si no hay ruta. Las fijas no cambian
+        en la corrida, así que guarda un mapa de distancias por destino (F2: la cosechadora mide en cada tick la
+        distancia a su base, y ese BFS era ~10 % de una corrida grande). Da lo mismo que el BFS: en la cuadrícula
+        la distancia es simétrica y el origen nunca cuenta como bloqueado."""
+        fijas = self._fijas_todos | {self.bodega} if agent_id.startswith("cosechadora_") else self._fijas_todos
+        if origen == destino:
+            return 0
+        if destino in fijas:
+            return None
+        if origen in fijas:
+            ruta = rutas.bfs(origen, destino, self.ancho, self.alto, fijas)
+            return None if ruta is None else len(ruta)
+        cache = self.__dict__.setdefault("_distancias_fijas", {})
+        clave = (self._tipo(agent_id), destino)
+        if clave not in cache:
+            cache[clave] = rutas.distancias(destino, self.ancho, self.alto, fijas)
+        return cache[clave].get(origen)
+
     def bloqueadas_para(self, agent_id: str) -> set[Celda]:
         """Lo que el agente no puede pisar ahora: las fijas y, para los carros con R13 activa, el cultivo en
         pie (docs/especificacion_terreno.md §7). Crece lo transitable conforme hay más rastrojo."""
@@ -565,10 +584,11 @@ class Mundo:
 
     # ---------------------------------------------------------------- reservas
 
-    def reservar(self, agent_id: str, ruta: list[tuple[Celda, int]]) -> None:
+    def reservar(self, agent_id: str, ruta: list[tuple[Celda, int]], forzar: frozenset = frozenset()) -> None:
         """Reemplaza las reservas de `agent_id` desde el primer tick de `ruta` (spec §5).
         Si otro agente ya reservó esa (celda, tick), se respeta la suya: gana quien reservó primero,
-        que es quien actúa antes en el tick (cosechadoras, luego carros, por id)."""
+        que es quien actúa antes en el tick (cosechadoras, luego carros, por id). Las (celda, tick) de
+        `forzar` sí reemplazan la reserva de otro: es el desalojo de un carro encerrado (carro._reservar)."""
         if not ruta:
             return
         desde = min(t for _, t in ruta)
@@ -579,7 +599,7 @@ class Mundo:
         for celda, t in ruta:
             clave = (tuple(celda), t)
             dueno = self._reservas.get(clave)
-            if dueno is None:
+            if dueno is None or clave in forzar:
                 self._reservas[clave] = agent_id
             elif dueno != agent_id:
                 registrador.debug("t=%03d | %s no reserva %s: ya es de %s", t, agent_id, celda, dueno)

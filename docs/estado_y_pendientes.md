@@ -1,6 +1,6 @@
 # Estado del proyecto y pendientes para continuar
 
-30 de noviembre de 2026. Este documento basta para retomar el trabajo **solo con lo que está en los repositorios**: nada de lo necesario vive fuera de git.
+1 de diciembre de 2026. Este documento basta para retomar el trabajo **solo con lo que está en los repositorios**: nada de lo necesario vive fuera de git.
 
 ## 1. Dónde quedó todo
 
@@ -14,12 +14,12 @@
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
-| **Recomendación de flota por ganancia neta (RF), prioridad** | **Pendiente (siguiente)**; requisito: balancear las zonas entre cosechadoras | `docs/plan_terreno.md` §«Recomendación de flota» |
+| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53) y F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos) hechos; **sigue F3** (ficha de precios con fuentes) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: #45, 30 de noviembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
-- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #12). Unity 6000.3.7f1.
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F2, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #14, G realista). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
 
@@ -50,7 +50,7 @@ El trace también trae `tiempo_ocioso_cosechadora`, que es el promedio por cosec
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .     # incluye shapely, pyproj y rasterio (mapa y relieve)
-pytest                                                   # 792 pruebas
+pytest                                                   # 886 pruebas
 bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~3 min con 24 núcleos)
 ```
 
@@ -146,5 +146,7 @@ Las 4 preguntas de la retro ya están respondidas: la 1, la 2 y la 4 en `docs/re
 | `docs/planes/plan_hileras_y_rutas.md` | Investigación (Fields2Cover, AgOpenGPS, Dubins, descarga en marcha) y fases H0–H8 |
 | `docs/planes/plan_m1_unity.md` | Cómo se llevó M1 a Unity |
 | `docs/planes/plan_datos_entrega2.md`, `plan_integracion_entrega2.md` | Planes de la segunda entrega (históricos) |
-| `docs/planes/bitacora.md` | Bitácora paso a paso de terreno, M1 e hileras: qué se hizo, qué falló y cómo se corrigió |
+| `docs/planes/plan_g_realista.md` | G realista: máquinas reales, tiempo real, kg y litros (R0–R7) |
+| `docs/planes/plan_finanzas_flota.md` | Costos, ganancia y recomendación de flota (F1–F9), con el estado al inicio |
+| `docs/planes/bitacora.md` | Bitácora paso a paso de terreno, M1, hileras, cierre K, G realista y RF: qué se hizo, qué falló y cómo se corrigió |
 | `docs/decisiones.md` | Todas las decisiones de diseño |
