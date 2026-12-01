@@ -209,3 +209,8 @@
   - En G real y en 100 ha el costo de cosechar y el punto de equilibrio cuadran con FIRA (`docs/decisiones.md`).
   - Hallazgo: en 100 ha el tiempo casi no cuesta y gana la flota mínima.
   - **Sigue F5:** recomendación de flota con estimación rápida, IC y sensibilidad.
+- **2026-12-01, F5 (recomendación de flota):**
+  - `datos/flota.py` y `tools/recomendar_flota.py`.
+  - La primera estimación suponía que un carro alcanzaba para 4 cosechadoras. Se calibró con 8 corridas limitadas por carros (eficiencia del carro 0.39) y con la interferencia entre cosechadoras (−4 puntos por cada una de más). Error final: ±11 %.
+  - Resultados: en 50 y 100 ha gana 1+1, con diferencia significativa y sin cambiar con ningún precio ±20 %. Tiempo de cálculo: 2 y 5.5 min.
+  - **Hallazgo:** con cobro por hora y 0.2 %/día de pérdida, el tiempo casi no cuesta. Antes de F6 hay que decidir con Joel si se agrega un plazo, pérdidas crecientes o una renta mínima por día (`docs/decisiones.md`, F5).
