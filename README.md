@@ -325,12 +325,13 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 ## Pruebas y CI
 
 ```bash
-pytest                                                    # 792 pruebas
+pytest                                                    # 965 pruebas
 pytest tests/test_integracion.py                          # corridas completas de A–F (y D, E, F con las 4 estrategias)
 pytest tests/test_terreno_integracion.py                  # G completo: R10, R12, R13 y compactación del suelo
 python tools/verificar_terreno.py                         # G × 4 estrategias × 20 seeds (~3 min), revisado desde el trace
 pytest tests/test_regresion.py                            # A, B y C contra las métricas de v0.1
-pytest tests/test_regresion_g.py                          # G (celdas, hileras, en marcha) contra su línea base; ~35 s
+pytest tests/test_regresion_g.py                          # G (celdas, hileras, en marcha) y G real contra su línea base; ~1 min
+pytest tests/test_finanzas.py tests/test_flota.py         # costos en pesos y recomendación de flota (cuentas a mano, ranking, plazo)
 pytest tests/test_mundo.py::test_serpentina_cubre_todo_el_campo
 ```
 

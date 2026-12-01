@@ -18,8 +18,8 @@
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F9, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
-- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #15, panel «Campo nuevo»). Unity 6000.3.7f1.
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR del README, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #16, README al día con el panel «Campo nuevo»). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
 
