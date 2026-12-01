@@ -14,11 +14,11 @@
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
-| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`) hechos. **Antes de F6, decidir con Joel cómo cuesta el tiempo:** hoy gana siempre la flota mínima (`docs/decisiones.md`, F5) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
+| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`, con el plazo de cosecha decidido con Joel) hechos; **sigue F6** (servidor: campo, plazo y recomendación en segundo plano) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F5, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR del plazo de cosecha, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
 - **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #14, G realista). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
@@ -50,13 +50,13 @@ El trace también trae `tiempo_ocioso_cosechadora`, que es el promedio por cosec
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .     # incluye shapely, pyproj y rasterio (mapa y relieve)
-pytest                                                   # 938 pruebas
+pytest                                                   # 947 pruebas
 bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~3 min con 24 núcleos)
 ```
 
 | Para | Comando |
 |---|---|
-| Recomendar flota para un campo rectangular (100 ha: ~5.5 min con 12 procesos) | `python tools/recomendar_flota.py --largo 1000 --ancho 1000 [--salida runs/flota.json]` |
+| Recomendar flota para un campo rectangular (100 ha: ~5.5 min con 12 procesos) | `python tools/recomendar_flota.py --largo 1000 --ancho 1000 [--plazo-dias 1] [--salida runs/flota.json]` |
 | Verificar reglas en G (4 estrategias × 20 seeds) | `python tools/verificar_terreno.py [--movimiento hileras] [--descarga-en-marcha]` |
 | Cualquier experimento | `python tools/correr_experimento.py config/experimentos/<nombre>.json --procesos 16` (lista y propósito en el README) |
 | Reentrenar M1 (~21 min por algoritmo en G) | `python tools/entrenar_despacho.py config/<escenario>.json --algoritmo {qlearning,sarsa} --episodios 60 --epsilon 0.2`; las tablas quedan en `config/aprendizaje/` y se versionan |

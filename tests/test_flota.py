@@ -158,3 +158,60 @@ def test_la_base_es_g_real():
     assert config["campo"] == {"largo_m": 500, "ancho_m": 400} and "mapa" not in config
     assert (config["num_cosechadoras"], config["num_carros"], config["seed"]) == (3, 2, 7)
     assert config["real"]["cosechadora"] == base["real"]["cosechadora"]
+
+
+# ---------------------------------------------------------------- plazo (los días que el dueño tiene)
+
+def _con_plazo(precios):
+    p = dict(precios, perdida_por_dia=0.0, renta_cosechadora_dia=10000.0, renta_carro_dia=2000.0)
+    chica = _traza(30, 1, 1, [100000, 100000, 100000])   # 3 días de 10 h
+    doble = _traza(15, 2, 2, [200000, 100000])           # 2 días
+    return p, {(1, 1): {0: chica}, (2, 2): {0: doble}}
+
+
+def test_sin_plazo_gana_la_chica_y_con_plazo_solo_cuentan_las_que_alcanzan(precios):
+    """Sin pérdida por retraso la flota chica gana (misma renta, menos máquinas ociosas); si el dueño solo tiene 2
+    días, la chica no es una opción aunque gane más."""
+    p, trazas = _con_plazo(precios)
+    assert F._evaluar(trazas, p, "hora")["recomendada"] == [1, 1]
+    r = F._evaluar(trazas, p, "hora", plazo_dias=2)
+    assert r["recomendada"] == [2, 2]
+    assert r["fuera_de_plazo"] == [{"flota": [1, 1], "dias_max": 3, "horas_max": 30.0}]
+    assert [f["flota"] for f in r["flotas"]] == [[2, 2]]
+
+
+def test_una_flota_que_se_pasa_en_una_sola_seed_queda_fuera(precios):
+    p, trazas = _con_plazo(precios)
+    trazas[(2, 2)][1] = _traza(25, 2, 2, [200000, 50000, 50000])  # otra seed: 3 días
+    r = F._evaluar(trazas, p, "hora", plazo_dias=2)
+    assert r["recomendada"] is None and {tuple(f["flota"]) for f in r["fuera_de_plazo"]} == {(1, 1), (2, 2)}
+
+
+def test_ninguna_alcanza(precios):
+    p, trazas = _con_plazo(precios)
+    r = F._evaluar(trazas, p, "hora", plazo_dias=1)
+    assert r["recomendada"] is None and r["flotas"] == []
+    assert [f["flota"] for f in r["fuera_de_plazo"]] == [[2, 2], [1, 1]], "de la más rápida a la más lenta"
+
+
+def test_con_plazo_la_jornada_entra_a_la_sensibilidad(precios):
+    p, trazas = _con_plazo(precios)
+    filas = F.sensibilidad(trazas, dict(p, jornada_h=15.0), campos=("jornada_h",), plazo_dias=2)
+    # jornada de 15 h: la chica (30 h) cabe en 2 días y gana; con 12 h (× 0.8) ya no cabe y queda la doble
+    assert F._evaluar(trazas, dict(p, jornada_h=15.0), "hora", 2)["recomendada"] == [1, 1]
+    menos = next(f for f in filas if f["factor"] == 0.8)
+    assert menos["recomendada"] == [2, 2] and menos["cambia"]
+
+
+@pytest.mark.parametrize("plazo", [0, -1, 1.5, True])
+def test_plazo_invalido(precios, plazo):
+    with pytest.raises(ValueError, match="plazo"):
+        F.recomendar(300, 200, precios, plazo_dias=plazo)
+
+
+def test_resumen_sin_flota_en_plazo():
+    herramienta = cargar_script("tools/recomendar_flota.py")
+    r = {"campo": {"largo_m": 300, "ancho_m": 200, "hectareas": 6}, "modo_cobro": "hora", "seeds": 2, "plazo_dias": 1,
+         "jornada_h": 10, "recomendada": None, "fuera_de_plazo": [{"flota": [2, 2], "dias_max": 2, "horas_max": 12.5}]}
+    texto = herramienta.texto(r)
+    assert "Ninguna flota simulada termina en 1 día(s)" in texto and "2+2: 12.5 h" in texto

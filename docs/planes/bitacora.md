@@ -214,3 +214,11 @@
   - La primera estimación suponía que un carro alcanzaba para 4 cosechadoras. Se calibró con 8 corridas limitadas por carros (eficiencia del carro 0.39) y con la interferencia entre cosechadoras (−4 puntos por cada una de más). Error final: ±11 %.
   - Resultados: en 50 y 100 ha gana 1+1, con diferencia significativa y sin cambiar con ningún precio ±20 %. Tiempo de cálculo: 2 y 5.5 min.
   - **Hallazgo:** con cobro por hora y 0.2 %/día de pérdida, el tiempo casi no cuesta. Antes de F6 hay que decidir con Joel si se agrega un plazo, pérdidas crecientes o una renta mínima por día (`docs/decisiones.md`, F5).
+- **2026-12-01, plazo de cosecha (decidido con Joel):**
+  - `--plazo-dias`: una flota que no termina en el plazo, en cualquiera de sus seeds, se descarta.
+  - Resultados:
+    - 100 ha sin plazo: 1+1;
+    - 100 ha con 1 día: 2+2, y con jornadas de 8 h, 3+3;
+    - 200 ha con 2 días: 4+3, con 2+2 y 2+3 descartadas; con jornadas de 12 h, 2+2.
+  - Ahora la recomendación sí depende del tiempo.
+  - **Sigue F6:** el servidor (campo, plazo y recomendación en segundo plano con avance).

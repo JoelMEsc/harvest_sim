@@ -598,3 +598,25 @@ Formato por entrada:
   Cualquiera de estos cambia el modelo económico, así que se decide antes de seguir.
 - **Alternativa considerada:** simular todas las flotas, sin estimación rápida; recomendar la de mayor ganancia aunque el empate no sea significativo.
 - **Por qué se descartó:** simular 16 flotas en 100 ha tomaría ~20 min; ante un empate, la más barata es la decisión prudente para el dueño.
+
+## 2026-12-01 — Costos y flota: el plazo de cosecha como restricción (decidido con Joel)
+- **Estado:** DECIDIDO. Responde al hallazgo de F5: sin plazo siempre gana la flota mínima.
+- **Decisión de Joel:** el dueño puede tener un plazo fijo (solo consigue rentar las máquinas por 2 días, o tiene que terminar antes de cierta fecha). Una flota que no termina dentro del plazo «no es siquiera una posibilidad».
+- **Cómo se implementó** (`datos/flota.py`, `tools/recomendar_flota.py --plazo-dias N`):
+  - Los días son jornadas de la ficha de precios (10 h por defecto).
+  - Solo entran a las candidatas las flotas que, según la estimación, terminan en el plazo. Si ninguna lo logra, se simulan las más rápidas para confirmarlo.
+  - Una flota simulada se descarta si se pasa del plazo **en cualquiera de sus seeds**: es un límite duro, no un promedio.
+  - Entre las que alcanzan, el ranking es el mismo de F5. Si ninguna alcanza, no se recomienda ninguna, se muestran las más rápidas y se sugiere alargar el plazo o la jornada, o permitir más máquinas.
+  - Con plazo, la sensibilidad a la jornada también cambia qué flotas alcanzan.
+- **Resultados** (cobro por hora, 3 seeds):
+
+  | Campo | Plazo | Recomendada | Descartadas por el plazo | Sensibilidad | Tiempo de cálculo |
+  |---|---|---|---|---|---|
+  | 100 ha | sin plazo | 1+1 (17.8 h, 2 días) | — | no cambia | 5 min 32 s |
+  | 100 ha | 1 día | **2+2** (9.5 h); 3+3 y 3+2 no se distinguen | 1+1 no entra a las candidatas (estimada en 18 h) | con jornada de 8 h: 3+3 | 6 min 40 s |
+  | 200 ha | 2 días | **4+3** (12.4 h, 3 659 196 ± 172 165 MXN); 3+2 no se distingue | 2+2 (23.0 h) y 2+3 (21.3 h): 3 días | con jornada de 12 h: 2+2 | 26 min* |
+
+  \* En paralelo con la de 100 ha.
+- **Por qué un plazo duro y no pérdidas crecientes:** es como decide el dueño («solo tengo la máquina 2 días»), no depende de una curva agronómica incierta y se explica en una línea. Las pérdidas por retraso (0.2 %/día) siguen contando dentro del plazo.
+- **Alternativa considerada:** pérdidas crecientes con el retraso (la curva de Ohio State); renta mínima por día.
+- **Por qué se descartó por ahora:** cualquiera de las dos se puede sumar después; el plazo resuelve el caso que planteó Joel.

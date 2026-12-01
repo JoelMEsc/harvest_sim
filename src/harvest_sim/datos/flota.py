@@ -14,6 +14,11 @@ Para un campo rectangular y una ficha de precios:
    y se dice que hubo empate.
 5. **Sensibilidad** (`sensibilidad`): cada precio × 0.8 y × 1.2, recalculado sobre los mismos traces, sin volver a
    simular; reporta si cambia la flota recomendada.
+
+**Plazo** (`plazo_dias`, opcional): los días que el dueño tiene para cosechar (solo consigue la renta por 2 días, o
+tiene que terminar antes de las lluvias o de la siguiente siembra). Una flota que no termina dentro del plazo no es
+una opción: no entra a las candidatas si la estimación dice que no alcanza y, ya simulada, se descarta si en alguna
+seed se pasa. Si ninguna alcanza, no se recomienda ninguna y se dice cuál fue la más rápida.
 """
 
 from __future__ import annotations
@@ -187,26 +192,37 @@ def clasificar(ganancias: dict[tuple[int, int], dict[int, float]], costos: dict[
             "empate": recomendada["flota"] != list(mejor) or len(empatadas) > 1, "flotas": filas}
 
 
-def _evaluar(trazas: dict, precios: dict, modo: str) -> dict:
-    ganancias, costos = {}, {}
+def _evaluar(trazas: dict, precios: dict, modo: str, plazo_dias: int | None = None) -> dict:
+    """Ranking de las flotas simuladas que terminan dentro del plazo en todas sus seeds; las demás van a
+    `fuera_de_plazo` con sus días. Sin ninguna dentro, `recomendada` es None."""
+    ganancias, costos, fuera = {}, {}, []
     for flota, por_seed in trazas.items():
         ecos = {s: economia(t, precios, modo) for s, t in por_seed.items()}
+        dias = max(e["dias"] for e in ecos.values())
+        if plazo_dias is not None and dias > plazo_dias:
+            horas = max(e["horas"] for e in ecos.values())
+            fuera.append({"flota": list(flota), "dias_max": dias, "horas_max": round(horas, 3)})
+            continue
         ganancias[flota] = {s: e["ganancia_cosecha"] for s, e in ecos.items()}
         costos[flota] = sum(e["costos"]["total_cosecha"] for e in ecos.values()) / len(ecos)
-    return clasificar(ganancias, costos)
+    fuera.sort(key=lambda f: (f["horas_max"], f["flota"]))
+    if not ganancias:
+        return {"recomendada": None, "mayor_ganancia": None, "empate": False, "flotas": [], "fuera_de_plazo": fuera}
+    return {**clasificar(ganancias, costos), "fuera_de_plazo": fuera}
 
 
 # ------------------------------------------------------------------ 5. sensibilidad
 
 def sensibilidad(trazas: dict, precios: dict, modo: str = "hora", campos=PRECIOS_SENSIBLES,
-                 factores=FACTORES) -> list[dict]:
-    """Cada precio × factor sobre los mismos traces: la flota recomendada y si cambia contra la de los precios base."""
-    base = _evaluar(trazas, precios, modo)["recomendada"]
+                 factores=FACTORES, plazo_dias: int | None = None) -> list[dict]:
+    """Cada precio × factor sobre los mismos traces: la flota recomendada y si cambia contra la de los precios base.
+    Con plazo, la jornada también decide qué flotas alcanzan (menos horas por día, más días)."""
+    base = _evaluar(trazas, precios, modo, plazo_dias)["recomendada"]
     filas = []
     for campo in campos:
         for factor in factores:
             otros = dict(precios, **{campo: precios[campo] * factor})
-            recomendada = _evaluar(trazas, otros, modo)["recomendada"]
+            recomendada = _evaluar(trazas, otros, modo, plazo_dias)["recomendada"]
             filas.append({"precio": campo, "factor": factor, "valor": round(otros[campo], 6),
                           "recomendada": recomendada, "cambia": recomendada != base})
     return filas
@@ -216,17 +232,23 @@ def sensibilidad(trazas: dict, precios: dict, modo: str = "hora", campos=PRECIOS
 
 def recomendar(largo_m: float, ancho_m: float, precios: dict, max_cosechadoras: int = 4, max_carros: int = 4,
                seeds: int = 3, max_candidatas: int = 4, procesos: int = 1, modo: str = "hora",
-               base: dict | None = None, avance=None) -> dict:
+               base: dict | None = None, avance=None, plazo_dias: int | None = None) -> dict:
     """La recomendación completa (pasos 1 a 5). Decisión de F2: s = 3 seeds y hasta 4 candidatas."""
+    if plazo_dias is not None and (not isinstance(plazo_dias, int) or isinstance(plazo_dias, bool) or plazo_dias < 1):
+        raise ValueError("flota: el plazo debe ser un número entero de días, al menos 1")
     area_ha = largo_m * ancho_m / 1e4
     if area_ha > precios["limite_ha"]:
         raise ValueError(f"flota: el campo mide {area_ha:.1f} ha y el límite de la ficha es {precios['limite_ha']} ha")
     maquinas = flota_de_fichas(base)
     estimaciones = [estimar(largo_m, ancho_m, c, k, maquinas, precios)
                     for c in range(1, max_cosechadoras + 1) for k in range(1, max_carros + 1)]
-    elegidas = candidatas(estimaciones, max_candidatas)
+    en_plazo = [e for e in estimaciones if plazo_dias is None or e["dias"] <= plazo_dias]
+    if not en_plazo:
+        # ninguna alcanza según la estimación: se simulan las más rápidas para confirmarlo (la estimación erra ±11 %)
+        en_plazo = [dict(e, ganancia_cosecha=-e["horas"]) for e in estimaciones]
+    elegidas = candidatas(en_plazo, max_candidatas)
     trazas = simular(largo_m, ancho_m, elegidas, list(range(seeds)), procesos, base, avance)
-    resultado = _evaluar(trazas, precios, modo)
+    resultado = _evaluar(trazas, precios, modo, plazo_dias)
     estimadas = {(e["cosechadoras"], e["carros"]): e for e in estimaciones}
     for fila in resultado["flotas"]:
         ecos = [economia(t, precios, modo) for t in trazas[tuple(fila["flota"])].values()]
@@ -235,9 +257,10 @@ def recomendar(largo_m: float, ancho_m: float, precios: dict, max_cosechadoras: 
         fila["estimacion"] = estimadas[tuple(fila["flota"])]
     return {
         "campo": {"largo_m": largo_m, "ancho_m": ancho_m, "hectareas": round(area_ha, 3)},
-        "modo_cobro": modo, "seeds": seeds, "estrategia": ESTRATEGIA,
+        "modo_cobro": modo, "seeds": seeds, "estrategia": ESTRATEGIA, "plazo_dias": plazo_dias,
+        "jornada_h": precios["jornada_h"],
         "precios": {k: v for k, v in precios.items() if k not in ("origen", "texto")},
         "estimaciones": estimaciones, "candidatas": [list(f) for f in elegidas],
         **resultado,
-        "sensibilidad": sensibilidad(trazas, precios, modo),
+        "sensibilidad": sensibilidad(trazas, precios, modo, plazo_dias=plazo_dias),
     }
