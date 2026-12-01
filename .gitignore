@@ -12,3 +12,8 @@ src/.DS_Store
 # Salidas de las corridas (se regeneran con el CLI)
 runs/*
 !runs/.gitkeep
+
+# Secretos (token del bot de Telegram, llaves): nunca se suben; se sube solo el .env.ejemplo sin valores
+.env
+*.env
+!*.env.ejemplo

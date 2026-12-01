@@ -2,6 +2,8 @@
 
 > Plan: `docs/planes/plan_finanzas_flota.md` (F1–F9). Decisiones: `docs/decisiones.md`, 30 de noviembre y 1 de diciembre de 2026. Contrato: `docs/especificacion_terreno.md` §16.
 >
+> **Aviso (1 dic 2026):** estos números se calcularon antes de harvest_sim #64 (obstáculos, vueltas en K, descarga en marcha a tasa real), que cambió G real (de 2.84 h a 2.58 h). Las horas y las ganancias exactas ya no corresponden al código actual; las conclusiones se revisan al regenerar (`docs/estado_y_pendientes.md` §4.1).
+>
 > Para regenerar una fila: `python tools/recomendar_flota.py --largo L --ancho A [--plazo-dias N] --salida runs/flota.json`; para su página: `python viz/dashboard_finanzas.py --recomendacion runs/flota.json --salida runs/flota.html`.
 
 ## La pregunta

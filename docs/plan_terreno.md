@@ -257,6 +257,8 @@ Estas son las mejoras, en el orden en que se implementan:
 
 ### M4. Variables en tiempo real por WebSockets
 
+> **1 dic 2026:** el plan detallado es `docs/planes/plan_tiempo_real.md` (pasos T0–T7, decidido con Joel junto con el bot de Telegram, `docs/guia_bot_telegram.md`). El evento se llama `COMANDO` (trace 2.6) en lugar de `CAMBIO_PARAMETRO`.
+
 - **Qué:** cambiar parámetros mientras corre la simulación (velocidad, umbral, número de fallas, pausa) y ver el efecto al momento.
 - **Cómo:**
   - ruta WebSocket en el servidor FastAPI;
