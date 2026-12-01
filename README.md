@@ -13,17 +13,19 @@ Las **cosechadoras** recorren un campo en cuadrícula en serpentina. Cuando una 
   - Reglas nuevas: R12, nadie sale del predio; R13, los carros no pisan el cultivo en pie.
   - Con hileras: cabeceras, pasadas paralelas a las hileras, vueltas Dubins (R14) y descarga en marcha.
 - **Mejoras** (desactivadas por defecto): despacho aprendido M1, con Q-learning y SARSA escritos por el equipo.
+- **G realista y recomendación de flota:** máquinas reales con fuentes, tiempo real, kg y litros. Para un campo rectangular de hasta 200 ha, cuántas cosechadoras y carros rentar según la ganancia neta y el plazo, con precios de México con fuente, un dashboard en pesos y un panel en Unity.
 
 La simulación está escrita en Python y produce un log por corrida (`trace.json`). El visor, las métricas, las gráficas, los experimentos y el dashboard **solo leen ese archivo**: la simulación es la única fuente de verdad.
 
-> **Estado (30 de noviembre de 2026): todo integrado en `development`.**
+> **Estado (1 de diciembre de 2026): todo integrado en `development`.**
 > - Segunda entrega: escenarios A–F, subasta Contract Net, despacho anticipado, combustible, costo J y servidor FastAPI.
 > - Campo real de El Pueblito (escenario G, trace 2.3).
 > - Hileras reales con vueltas Dubins y descarga en marcha (trace 2.4).
 > - Despacho aprendido M1 (Q-learning y SARSA).
 > - G con incertidumbre.
+> - G realista (máquinas reales, trace 2.5) y recomendación de flota por ganancia neta con plazo (RF, F1–F9).
 >
-> Hay 792 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
+> Hay 965 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
 
 ---
 
@@ -68,6 +70,11 @@ python tools/kml_a_mapa.py --figura                                             
 ---
 
 ## Resultados
+
+**Recomendación de flota** (detalle en [`docs/resultados_finanzas.md`](docs/resultados_finanzas.md)):
+- **Sin plazo gana la flota mínima (1+1)** en 25, 50, 100 y 200 ha (en 200 ha tarda 5 días). Con cobro por hora, una flota más grande paga casi las mismas horas-máquina, más el tiempo ocioso, y solo ahorra unas toneladas de pérdida.
+- **Lo que decide es el plazo:** 100 ha en 1 día → 2+2; 200 ha en 2 días → 4+3 (o 3+2, empatadas). Con jornadas de 8 o 12 h la recomendación cambia.
+- **La ganancia de la cosecha ronda 18 000–20 000 MXN/ha** con cualquier flota recomendada. A los precios de noviembre de 2026 y con 4.5 t/ha, el ciclo completo deja pérdida: el punto de equilibrio está en ~11.4 t/ha, como en FIRA.
 
 **Terreno real, escenario G** (detalle en [`docs/resultados_terreno.md`](docs/resultados_terreno.md)): en El Pueblito el despacho anticipado baja el ocio de las cosechadoras un 52 % (55 % con `anticipada_plus`) y el costo J un 28 %, porque los traslados desde la bodega son largos. Respetar el cultivo en pie (R13) cuesta entre 1.4 % y 2.2 % más de tiempo, y evita que los carros con despacho anticipado pasen hasta 864 m sobre maíz sin cosechar. El relieve (pendiente media de 1.5 %) sube el combustible un 1.6 % con el factor por defecto. 340 corridas; con R13, 0 colisiones, 0 salidas del predio y 0 m de carro sobre cultivo.
 
@@ -239,6 +246,19 @@ python -m harvest_sim.cli config/escenario_g.json --estrategia qlearning        
 
 En Unity se ven las decisiones (placa «Q: pide carro» y tarjeta con el estado y los valores Q); los traces de ejemplo están en `harvest-simu-visualization/Assets/Data/Traces/mejoras/`. En vez de pedir carro al pasar un umbral fijo, la cosechadora consulta una tabla Q aprendida (Q-learning o SARSA escritos por el equipo, con estados, acciones, recompensas y cliff). Está desactivada por defecto. Formulación: [`docs/especificacion_mejoras.md`](docs/especificacion_mejoras.md). Resultados: [`docs/resultados_mejoras.md`](docs/resultados_mejoras.md).
 
+### Costos y recomendación de flota
+
+```bash
+python tools/recomendar_flota.py --largo 1000 --ancho 1000 --plazo-dias 1 --salida runs/flota_100ha.json   # ~6 min con 12 procesos
+python viz/dashboard_finanzas.py --recomendacion runs/flota_100ha.json --salida runs/flota_100ha.html
+```
+
+- **Qué hace:** recomienda cuántas cosechadoras y carros rentar para un campo rectangular de hasta 200 ha. Estima todas las flotas, simula las más prometedoras con 3 seeds y elige la de mayor ganancia de la cosecha que termina en el plazo (sin `--plazo-dias`, no hay plazo).
+- **Qué entrega:** la recomendación con su IC 95 % y la sensibilidad a cada precio ±20 %.
+- **Precios:** `config/precios/mexico_2026.json`, cada uno con su fuente o su supuesto.
+- **Con el servidor:** `POST /api/recomendaciones` y `/dashboard/{id}`; en Unity, el panel «Campo nuevo».
+- **Contrato:** [`docs/especificacion_terreno.md`](docs/especificacion_terreno.md) §16.
+
 ### Datos de ejemplo (sin la simulación)
 
 ```bash
@@ -337,8 +357,8 @@ GitHub Actions (`.github/workflows/ci.yml`) corre `pytest` con Python 3.12 en ca
 ## Estructura del repositorio
 
 ```
-config/                  escenarios A–G (G también con hileras, en marcha e incertidumbre); experimentos en config/experimentos/; mapas reales en config/mapas/ (KML, JSON y DEM);
-                         tablas Q entrenadas en config/aprendizaje/
+config/                  escenarios A–G (G también con hileras, en marcha, incertidumbre y G realista); experimentos en config/experimentos/; mapas reales en config/mapas/ (KML, JSON y DEM);
+                         tablas Q entrenadas en config/aprendizaje/; fichas de máquinas en config/maquinas/, precios en config/precios/ y fuentes en config/fuentes.json
 src/harvest_sim/
 ├── config.py            carga y validación de la configuración
 ├── mundo.py             grid, bodega, bases, serpentina, grano y eventos del mundo
@@ -351,12 +371,14 @@ src/harvest_sim/
 ├── cli.py               python -m harvest_sim.cli
 ├── servidor.py          API FastAPI para Unity (scripts/servidor.sh)
 ├── aprendizaje.py       despacho aprendido (M1): Q-learning y SARSA tabulares
-├── mapa/                KML a mapa (kml.py, pasadas.py, convertir.py), relieve (relieve.py) e hileras (cobertura.py, dubins.py)
-├── datos/               formato del log (2.1–2.4), métricas, campo, validador, tablas y experimentos
+├── fichas.py, unidades.py  fichas de máquinas y de precios con el origen de cada dato, y sus unidades (incluido MXN)
+├── mapa/                KML a mapa (kml.py, pasadas.py, convertir.py), relieve (relieve.py), hileras (cobertura.py, dubins.py) y campo rectangular (rectangulo.py)
+├── datos/               formato del log (2.1–2.5), métricas, campo, validador, tablas, experimentos, finanzas.py (pesos) y flota.py (recomendación)
 └── telemetria.py        acceso de compatibilidad a datos/
-viz/                     viewer.py (visor 2D), plots.py (gráficas), dashboard.py (dashboard HTML)
+viz/                     viewer.py (visor 2D), plots.py (gráficas), dashboard.py (dashboard HTML), dashboard_finanzas.py (costos y flota)
 tools/                   validar_trace.py, correr_experimento.py, verificar_terreno.py, kml_a_mapa.py, entrenar_despacho.py,
-                         exportar_traces_unity.py, generar_regresion_g.py, generar_trace_ejemplo.py, traces_ejemplo_22.py, traces_ejemplo_23.py
+                         exportar_traces_unity.py, generar_regresion_g.py, generar_trace_ejemplo.py, traces_ejemplo_22.py, traces_ejemplo_23.py,
+                         recomendar_flota.py
 scripts/                 correr_todos.sh, verificar_instalacion.sh, servidor.sh
 tests/                   pruebas; tests/fixtures/ con los logs de ejemplo (2.1, 2.2 y 2.3)
 docs/                    documentación (ver abajo)
@@ -370,11 +392,12 @@ runs/                    salidas de las corridas (no se versionan)
 | Documento | Para qué |
 |---|---|
 | [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md) | **Para continuar:** dónde quedó todo, cómo correrlo, forma de trabajo y pendientes en orden (M2–M12, propuestas de la retro, limitaciones) |
-| [`docs/planes/`](docs/planes/) | Planes detallados (terreno, hileras, M1 en Unity, segunda entrega) y bitácora paso a paso |
+| [`docs/planes/`](docs/planes/) | Planes detallados (terreno, hileras, M1 en Unity, G realista, costos y flota, segunda entrega) y bitácora paso a paso |
+| [`docs/resultados_finanzas.md`](docs/resultados_finanzas.md) | Costos, ganancia y recomendación de flota por tamaño de campo y plazo; supuestos y limitaciones |
 | [`docs/temas_del_curso.md`](docs/temas_del_curso.md) | Cada tema del curso TC2008B (multiagentes y gráficas): dónde se usa, cómo y con qué resultado; lo que falta |
 | [`docs/resultados_hileras.md`](docs/resultados_hileras.md) | Hileras reales y rutas de la industria (Fields2Cover, Dubins, A* con rumbo): G por celdas contra G por hileras |
 | [`docs/resultados_terreno.md`](docs/resultados_terreno.md) | Resultados del campo real (escenario G): estrategias, factor de pendiente, R13 y compactación del suelo |
-| [`docs/especificacion_terreno.md`](docs/especificacion_terreno.md) | Terreno real: KML a mapa, trace 2.3, reglas R12 y R13, relieve, zonas, escenario G y Unity |
+| [`docs/especificacion_terreno.md`](docs/especificacion_terreno.md) | Terreno real: KML a mapa, trace 2.3, reglas R12 y R13, relieve, zonas, escenario G y Unity; trace 2.4 y 2.5; costos y recomendación de flota (§16) |
 | [`docs/especificacion_mejoras.md`](docs/especificacion_mejoras.md), [`docs/resultados_mejoras.md`](docs/resultados_mejoras.md) | Mejoras M1–M12: formulación y resultados |
 | [`docs/plan_terreno.md`](docs/plan_terreno.md) | Hoja de ruta: terreno real (P0–P7), hileras (H0–H8), cierre (K1–K5) y mejoras (M1–M12), con su estado |
 | [`docs/resultados_entrega2.md`](docs/resultados_entrega2.md) | Resultados de la segunda entrega: estrategias, incertidumbre, umbral, capacidad del carro, costo J, respuestas a la retro y limitaciones |

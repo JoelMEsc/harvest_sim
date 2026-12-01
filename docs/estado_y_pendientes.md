@@ -14,11 +14,11 @@
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
-| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`, con el plazo de cosecha decidido con Joel) F6 (servidor: campo, economía y recomendación en segundo plano) F7 (dashboard económico y de flota) y F8 (panel «Campo nuevo» en Unity, harvest-simu-visualization #15) hechos; **sigue F9** (resultados y documentación) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
+| Recomendación de flota por ganancia neta (RF) | Hecho (F1–F9, harvest_sim #53–#61 y el PR de F9; Unity #15): campo generado, rutas más rápidas y atascos corregidos, precios con fuente, cuentas en pesos, recomendación con plazo, servidor, dashboard y panel «Campo nuevo» | `docs/resultados_finanzas.md`, `docs/planes/plan_finanzas_flota.md`, `docs/especificacion_terreno.md` §16 |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F8, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F9, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
 - **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #15, panel «Campo nuevo»). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
@@ -88,6 +88,11 @@ Falta:
 
 1. **Pasar `development` a `main` (K5)** para la entrega final, con el README y `docs/autoevaluacion.md` al día. Se confirma con Joel antes de hacerlo.
 2. **M1 con incertidumbre en G por celdas** (opcional). Las tablas se buscan por el nombre del escenario, y `politica.qtabla` es una sola ruta para los dos algoritmos; haría falta algo como `politica.qtabla_escenario`.
+3. **Seguimientos de RF** (opcionales; detalle en `docs/resultados_finanzas.md` §Limitaciones):
+    - la estimación rápida se queda corta 14–21 % en 200 ha: recalibrar la eficiencia del carro o la interferencia con campos grandes;
+    - 200 ha tarda 26–30 min por recomendación: perfilar otra vez (A* con rumbo, BFS repetidos) o adelantar M12 (Rust);
+    - revisar el rendimiento de la ficha del cultivo (4.5 t/ha) contra el SIAP de la región; la prensa de Jalisco reporta 7–13 t/ha;
+    - pérdidas que crecen con el retraso (la curva de Ohio State) y una renta mínima por día, si Joel lo pide; el plazo de cosecha ya está.
 
 ### 4.2 Mejoras M2–M12 (en este orden; el detalle está en `docs/plan_terreno.md` §«Mejoras»)
 

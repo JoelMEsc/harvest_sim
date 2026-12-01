@@ -237,3 +237,13 @@
   - El panel se agregó a la escena con un método nuevo, sin reconstruir el HUD.
   - Ruido conocido restaurado: `Placa_Agente.mat` y el atlas de la fuente.
   - **Sigue F9:** `docs/resultados_finanzas.md`, especificación y README.
+- **2026-12-01, F9 (resultados y documentación):**
+  - `docs/resultados_finanzas.md`: flota recomendada para 25, 50, 100 y 200 ha, con y sin plazo, más supuestos y limitaciones.
+  - Especificación §16 y README al día, con permiso de Joel.
+  - Hallazgos:
+    - sin plazo gana la flota mínima;
+    - el plazo y la jornada deciden la flota;
+    - la ganancia de la cosecha ronda 18 000–20 000 MXN/ha con cualquier flota;
+    - con 4.5 t/ha el ciclo completo deja pérdida (equilibrio en ~11.4 t/ha, como FIRA);
+    - en 200 ha la estimación rápida se queda corta 14–21 %; sin plazo, 200 ha también recomienda 1+1 (5 días).
+  - **RF completo.** Lo que sigue está en `docs/estado_y_pendientes.md` §4.
