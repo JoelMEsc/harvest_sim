@@ -222,3 +222,8 @@
     - 200 ha con 2 días: 4+3, con 2+2 y 2+3 descartadas; con jornadas de 12 h, 2+2.
   - Ahora la recomendación sí depende del tiempo.
   - **Sigue F6:** el servidor (campo, plazo y recomendación en segundo plano con avance).
+- **2026-12-01, F6 (servidor):**
+  - Rutas: simular un campo generado, `/api/economia`, `/api/campos/limites` y recomendaciones en segundo plano con fila y avance.
+  - Una revisión en vivo con uvicorn parecía trabada: era la espera mal escrita de la prueba (buscaba `"error"`, que siempre aparece como `null`).
+  - De paso, el pool de procesos pasó a `spawn` para no hacer `fork` desde un hilo.
+  - **Sigue F7:** el dashboard económico y de flota.

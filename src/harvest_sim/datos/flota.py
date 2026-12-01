@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -157,7 +158,8 @@ def simular(largo_m: float, ancho_m: float, flotas: list[tuple[int, int]], seeds
             if avance:
                 avance(i, len(tareas))
         return resultado
-    with ProcessPoolExecutor(procesos) as ex:
+    # spawn y no fork: el servidor llama esto desde un hilo, y hacer fork de un proceso con hilos puede trabarse
+    with ProcessPoolExecutor(procesos, mp_context=multiprocessing.get_context("spawn")) as ex:
         for i, (flota, seed, traza) in enumerate(ex.map(_corrida, tareas), 1):
             resultado[flota][seed] = traza
             if avance:
