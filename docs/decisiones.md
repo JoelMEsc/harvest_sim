@@ -642,3 +642,25 @@ Formato por entrada:
   - pruebas en `tests/test_servidor.py`: límites, campo generado e inválido, economía con la simulación real, fila en orden, avance, error y 404.
 - **Alternativa considerada:** meter la economía dentro del trace; un hilo por recomendación.
 - **Por qué se descartó:** la economía depende de precios que cambian, no de la simulación; con un hilo por recomendación esperando un mismo candado, no se respeta el orden de llegada.
+
+## 2026-12-01 — Costos y flota F7: dashboard económico y de flota
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F7).
+- **Decisión:** `viz/dashboard_finanzas.py` genera una página HTML sola: estilo del dashboard de las corridas (`viz/dashboard.py`), gráficas PNG incrustadas, sin archivos ni red, así que se puede compartir o imprimir. No hace cuentas propias: muestra lo que devuelven `datos.finanzas.economia` y `datos.flota.recomendar`.
+  - **Una simulación:**
+    - 9 indicadores: días, costo de cosechar (por ha y por t), ganancia y margen, valor del grano, utilidad del ciclo, punto de equilibrio, grano perdido, diésel y ritmo;
+    - desglose de costos, toneladas por día con lo perdido y ocio por máquina.
+  - **Una recomendación:**
+    - la flota recomendada, con su ganancia ± IC, costo y tiempo, y la nota de empate;
+    - la gráfica de ganancia contra horas, con la línea del plazo y las flotas descartadas;
+    - la tabla de flotas con su estimación, las descartadas por el plazo y la sensibilidad.
+  - **Las dos:** el origen de cada precio (cita y fecha de la fuente, o el supuesto).
+  - **Servidor**, para que Unity la abra con `Application.OpenURL` (F8):
+    - `GET /dashboard/{id}`: la página de una recomendación; mientras corre, una página que se recarga cada 5 s con el avance (202);
+    - `GET /dashboard/simulacion?largo_m=&ancho_m=&cosechadoras=&carros=&seed=&modo=`: la página de una corrida.
+- **Gráficas:**
+  - una sola serie por gráfica (el verde del dashboard), con rejilla tenue y etiquetas selectivas;
+  - la flota recomendada se distingue por forma (rombo) y por su etiqueta, no solo por color;
+  - cada gráfica tiene al lado su tabla con los mismos datos;
+  - las barras de toneladas por día tienen un ancho tope (al menos 5 lugares), porque con una sola jornada la barra llenaba todo.
+- **Alternativa considerada:** gráficas interactivas en SVG con tooltips; meter el dashboard en Unity.
+- **Por qué se descartó:** el dashboard de las corridas ya usa PNG incrustado y debe abrirse sin servidor e imprimirse; Joel pidió elegir en Unity y ver el detalle en el navegador.

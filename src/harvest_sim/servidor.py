@@ -20,6 +20,8 @@ Costos y flota (plan docs/planes/plan_finanzas_flota.md, F6):
     POST /api/economia       (el mismo cuerpo que /api/simulaciones) + "modo"   # pesos de esa corrida (caché)
     POST /api/recomendaciones {"campo", "plazo_dias", "max_cosechadoras", "max_carros", "seeds", ...} -> {"id"}
     GET  /api/recomendaciones/{id}                             # estado, avance, lugar en la fila y resultado
+    GET  /dashboard/simulacion?largo_m=&ancho_m=&cosechadoras=&carros=&seed=&modo=   # página económica (F7)
+    GET  /dashboard/{id}                                       # página de una recomendación (F7)
 
 Errores: 404 escenario o recomendación desconocidos; 422 configuración, estrategia, campo o trace inválidos (con
 la lista de errores); 503 si la simulación aún no está disponible.
@@ -41,6 +43,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .aprendizaje import ruta_tabla
@@ -91,6 +94,30 @@ class Recomendacion(BaseModel):
     seeds: int = Field(default=3, ge=1, le=10)
     max_candidatas: int = Field(default=4, ge=1, le=16)
     modo: str = "hora"
+
+
+def _dashboard_finanzas():
+    """viz/dashboard_finanzas.py (vive fuera del paquete, como las demás vistas)."""
+    import importlib.util
+    import sys
+
+    ruta = RAIZ / "viz" / "dashboard_finanzas.py"
+    if "dashboard_finanzas" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("dashboard_finanzas", ruta)
+        modulo = importlib.util.module_from_spec(spec)
+        sys.modules["dashboard_finanzas"] = modulo
+        spec.loader.exec_module(modulo)
+    return sys.modules["dashboard_finanzas"]
+
+
+def _pagina_de_espera(estado: dict) -> str:
+    avance = estado["avance"]
+    detalle = (f"lugar {estado['lugar_en_fila']} en la fila" if estado["estado"] == "en_fila"
+               else f"{avance['hechas']} de {avance['total'] or '?'} corridas")
+    return ('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">'
+            '<title>Recomendación en curso</title></head><body style="font:18px system-ui;margin:48px;color:#20372d;'
+            f'background:#f5f3e9"><h1>Recomendación {estado["id"]} en curso</h1><p>{detalle}. La página se '
+            'actualiza sola cada 5 s.</p></body></html>')
 
 
 def recomendador_real(campo: dict, precios: dict, opciones: dict, avance) -> dict:
@@ -325,6 +352,27 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
         estado = estado_publico(rid)
         pendientes.put(rid)
         return estado
+
+    @app.get("/dashboard/simulacion", response_class=HTMLResponse)
+    def dashboard_simulacion(largo_m: float, ancho_m: float, cosechadoras: int = 2, carros: int = 2,
+                             seed: int = Query(default=0, ge=0), estrategia: str | None = None,
+                             modo: str = "hora") -> str:
+        try:
+            cuerpo = Economia(campo=Campo(largo_m=largo_m, ancho_m=ancho_m), cosechadoras=cosechadoras,
+                              carros=carros, seed=seed, estrategia=estrategia, modo=modo)
+        except ValueError as exc:  # pydantic: medidas o flota fuera de rango
+            raise HTTPException(422, {"mensaje": "parámetros inválidos", "errores": [str(exc)]}) from exc
+        e = economia_de(cuerpo)
+        return _dashboard_finanzas().pagina_simulacion(e, precios_de())
+
+    @app.get("/dashboard/{rid}", response_class=HTMLResponse)
+    def dashboard_recomendacion(rid: str):
+        estado = ver_recomendacion(rid)
+        if estado["estado"] == "error":
+            raise HTTPException(500, f"la recomendación {rid} falló: {estado['error']}")
+        if estado["estado"] != "terminada":
+            return HTMLResponse(_pagina_de_espera(estado), status_code=202)
+        return _dashboard_finanzas().pagina_recomendacion(estado["resultado"], precios_de())
 
     @app.get("/api/recomendaciones/{rid}")
     def ver_recomendacion(rid: str) -> dict:

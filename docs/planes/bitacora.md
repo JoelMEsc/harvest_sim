@@ -227,3 +227,7 @@
   - Una revisión en vivo con uvicorn parecía trabada: era la espera mal escrita de la prueba (buscaba `"error"`, que siempre aparece como `null`).
   - De paso, el pool de procesos pasó a `spawn` para no hacer `fork` desde un hilo.
   - **Sigue F7:** el dashboard económico y de flota.
+- **2026-12-01, F7 (dashboard):**
+  - `viz/dashboard_finanzas.py` y las rutas `/dashboard/{id}` y `/dashboard/simulacion`.
+  - Se revisaron las gráficas generadas con los resultados reales (200 ha con plazo de 2 días, 6 ha). Se corrigió la barra de un solo día, que llenaba todo el ancho.
+  - **Sigue F8:** el panel «Campo nuevo» en Unity.
