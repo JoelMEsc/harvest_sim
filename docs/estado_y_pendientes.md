@@ -14,12 +14,12 @@
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
-| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`, con el plazo de cosecha decidido con Joel) F6 (servidor: campo, economía y recomendación en segundo plano) y F7 (dashboard económico y de flota) hechos; **sigue F8** (Unity: panel «Campo nuevo») | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
+| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`, con el plazo de cosecha decidido con Joel) F6 (servidor: campo, economía y recomendación en segundo plano) F7 (dashboard económico y de flota) y F8 (panel «Campo nuevo» en Unity, harvest-simu-visualization #15) hechos; **sigue F9** (resultados y documentación) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F7, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
-- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #14, G realista). Unity 6000.3.7f1.
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F8, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #15, panel «Campo nuevo»). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
 
@@ -63,7 +63,7 @@ bash scripts/correr_todos.sh                             # A–G, gráficas, exp
 | Reentrenar M1 (~21 min por algoritmo en G) | `python tools/entrenar_despacho.py config/<escenario>.json --algoritmo {qlearning,sarsa} --episodios 60 --epsilon 0.2`; las tablas quedan en `config/aprendizaje/` y se versionan |
 | Regenerar el mapa desde el KML y el DEM (sin red) | `python tools/kml_a_mapa.py --figura` |
 | Traces para Unity | `python tools/exportar_traces_unity.py ../harvest-simu-visualization/Assets/Data/Traces/<carpeta> --escenarios ... --estrategias ... --seed 0`; se documentan en `Assets/Data/Traces/README.md` |
-| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 84/84. Con `-testPlatform PlayMode`: 13/13 |
+| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 108/108. Con `-testPlatform PlayMode`: 14/14, más una de punta a punta que corre solo con el servidor encendido |
 | Capturas de Unity | `Unity -batchmode -projectPath ... -executeMethod HarvestSim.Editor.HarvestCapture.CaptureFromCommandLine -captureDir <carpeta> -captureTrace <Assets/...json> -captureTick N [-captureFraction 0.5] [-captureHud] -quit` |
 
 **Escenarios con mapa:**

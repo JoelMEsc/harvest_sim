@@ -231,3 +231,9 @@
   - `viz/dashboard_finanzas.py` y las rutas `/dashboard/{id}` y `/dashboard/simulacion`.
   - Se revisaron las gráficas generadas con los resultados reales (200 ha con plazo de 2 días, 6 ha). Se corrigió la barra de un solo día, que llenaba todo el ancho.
   - **Sigue F8:** el panel «Campo nuevo» en Unity.
+- **2026-12-01, F8 (Unity, harvest-simu-visualization #15):**
+  - Panel «Campo nuevo» con Simular, Recomendar flota (con avance), Reproducir recomendada y Dashboard.
+  - EditMode 108/108, PlayMode 14/14 y una prueba de punta a punta con el servidor real (6 ha, plazo de 1 día, 5.6 s).
+  - El panel se agregó a la escena con un método nuevo, sin reconstruir el HUD.
+  - Ruido conocido restaurado: `Placa_Agente.mat` y el atlas de la fuente.
+  - **Sigue F9:** `docs/resultados_finanzas.md`, especificación y README.
