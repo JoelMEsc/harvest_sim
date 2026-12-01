@@ -16,6 +16,7 @@ el tick t.
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 
 Celda = tuple[int, int]  # (x, y); origen arriba a la izquierda, y crece hacia abajo
 PasoEnTiempo = tuple[Celda, int]  # (celda, tick)
@@ -434,6 +435,8 @@ def astar_rumbo_tiempo(
     permanencia: int | None = None,
     ticks_por_paso: int = 1,
     ya_esperado: int = 0,
+    costo_paso: Callable[[Celda, Celda], int] | None = None,
+    paso_minimo: int | None = None,
 ) -> list[PasoEnTiempo] | None:
     """Ruta en espacio-tiempo con rumbo, para máquinas con radio de giro (A* sobre (celda, rumbo, tick)).
 
@@ -451,6 +454,11 @@ def astar_rumbo_tiempo(
     G realista (R2): con `ticks_por_paso` = k > 1 avanzar a una celda vecina dura k ticks (k − 1 en su celda y
     el último ya en la vecina); girar 90° dura giro90 + k. El primer avance desde el origen descuenta los
     `ya_esperado` ticks que la máquina ya lleva en su celda (mínimo 1). Con k = 1 es el A* de siempre.
+
+    Costo por suelo y dirección: con `costo_paso(celda, vecina)` cada avance dura lo que diga esa función (por
+    ejemplo menos por camino y más al cruzar los surcos) en lugar del `ticks_por_paso` fijo; `paso_minimo` es su
+    menor valor posible y sustituye a k en la heurística para que siga siendo admisible. El descuento de
+    `ya_esperado` y el giro de 90° (giro90 + avance) se aplican igual. Sin `costo_paso`, todo como antes.
 
     Devuelve [(celda, t), ...] un elemento por tick, sin el origen y con el destino (las esperas y los giros
     aparecen como la misma celda repetida); [] si origen == destino; None si no hay ruta."""
@@ -473,10 +481,16 @@ def astar_rumbo_tiempo(
     for (c, t_r) in reservas:
         reservadas.setdefault(c, []).append(t_r)
 
+    # Con costos por paso la meta se acepta al sacarla de la cola (el A* clásico: así es óptimo); sin ellos se
+    # conserva la regla de siempre, que la acepta al generarla (puede dar un tick de más tras un giro, pero cambiarla
+    # movería las rutas de los escenarios que ya existen).
+    meta_al_sacar = usa_costo = costo_paso is not None
+    kmin = max(1, paso_minimo if paso_minimo is not None else 1) if usa_costo else ticks_por_paso
+
     def h(celda: Celda) -> int:
-        # admisible: cada avance cuesta al menos k ticks, salvo el primero (al menos 1); con k = 1, Manhattan
+        # admisible: cada avance cuesta al menos kmin ticks, salvo el primero (al menos 1); con kmin = 1, Manhattan
         d = abs(celda[0] - destino[0]) + abs(celda[1] - destino[1])
-        return max(0, ticks_por_paso * d - (ticks_por_paso - 1))
+        return max(0, kmin * d - (kmin - 1))
 
     def clave(celda: Celda, r: str, t: int):
         return (celda, r, t) if t <= limite else (celda, r, None)
@@ -490,7 +504,7 @@ def astar_rumbo_tiempo(
     # Es el mismo algoritmo, con el mismo orden de acciones y los mismos desempates.
     destino_x, destino_y = destino
     k_paso = ticks_por_paso
-    resta_h = ticks_por_paso - 1
+    k_h, resta_h = kmin, kmin - 1  # heurística admisible (= h); sin costo_paso, kmin = ticks_por_paso
     paso_inicio = max(1, ticks_por_paso - ya_esperado)
     giro90_mas = giro90 + ticks_por_paso
     heappop, heappush = heapq.heappop, heapq.heappush
@@ -507,9 +521,12 @@ def astar_rumbo_tiempo(
             # Entrada obsoleta: este estado ya se expandió con menor costo (solo pasa después del horizonte,
             # donde la clave no lleva el tick). Expandirla no agregaría nada: todos sus sucesores se podan.
             continue
+        if meta_al_sacar and celda == destino and estado != clave(*inicio) and puede_quedarse(t):
+            return _reconstruir_rumbo(padre, estado, origen, tick)
         cx, cy = celda
         # ticks de un avance desde este estado (k, o menos si es el origen y ya llevaba tiempo en su celda)
-        if t == tick and celda == origen and r == rumbo:
+        es_inicio = t == tick and celda == origen and r == rumbo
+        if es_inicio:
             paso, giro_lado = paso_inicio, giro90 + paso_inicio
         else:
             paso, giro_lado = k_paso, giro90_mas
@@ -524,7 +541,14 @@ def astar_rumbo_tiempo(
             vecino = (vx, vy)
             if vecino in bloqueadas:
                 continue
-            acciones.append((vecino, nr, paso if nr == r else giro_lado))
+            if usa_costo:
+                # costo por suelo: el avance dura lo que diga costo_paso (con el descuento del origen)
+                p = costo_paso(celda, vecino)
+                if es_inicio:
+                    p = max(1, p - ya_esperado)
+                acciones.append((vecino, nr, p if nr == r else giro90 + p))
+            else:
+                acciones.append((vecino, nr, paso if nr == r else giro_lado))
         acciones.append((celda, _OPUESTO[r], giro180))  # vuelta en K
         for siguiente, nuevo, dur in acciones:
             t_sig = t + dur
@@ -552,11 +576,11 @@ def astar_rumbo_tiempo(
                 continue
             costo[k] = g
             padre[k] = (estado, siguiente, t_sig, dur)
-            if siguiente == destino and puede_quedarse(t_sig):
+            if not meta_al_sacar and siguiente == destino and puede_quedarse(t_sig):
                 return _reconstruir_rumbo(padre, k, origen, tick)
             contador += 1
             d = abs(siguiente[0] - destino_x) + abs(siguiente[1] - destino_y)
-            hs = k_paso * d - resta_h
+            hs = k_h * d - resta_h
             heappush(cola, (g + (hs if hs > 0 else 0), t_sig, contador, siguiente, nuevo))
     return None
 
@@ -581,6 +605,33 @@ def _reconstruir_rumbo(padre: dict, final, origen: Celda, tick: int) -> list[Pas
         plan.append((celda, t))
         actual = celda
     return plan
+
+
+def opuesto(rumbo: str | None) -> str | None:
+    """El rumbo contrario (E↔O, N↔S); None si no hay rumbo."""
+    return _OPUESTO.get(rumbo)
+
+
+def empieza_media_vuelta(rumbo_antes: str, rumbo_ahora: str, giro: tuple[str, int] | None) -> bool:
+    """¿En este tick empezó una media vuelta en K (según `progreso_de_giro`)? Sí si es el primer tick de un giro
+    hacia el rumbo opuesto, o si ya quedó volteada en un solo tick (vuelta en K de un tick)."""
+    opuesto = _OPUESTO.get(rumbo_antes)
+    if opuesto is None:
+        return False
+    return (giro is not None and giro[0] == opuesto and giro[1] == 1) or (giro is None and rumbo_ahora == opuesto)
+
+
+def anunciar_media_vuelta(agente, rumbo_antes: str, mundo, carro: bool) -> None:
+    """Si `agente` acaba de empezar una vuelta en K, deja su curva en el log (TRAYECTORIA «vuelta», 2.4) para que
+    Unity la anime (adelante, reversa, adelante) en vez de voltear la máquina en su celda."""
+    if not empieza_media_vuelta(rumbo_antes, agente.orientacion, getattr(agente, "_giro", None)):
+        return
+    trayectoria = getattr(mundo, "trayectoria_vuelta_k", None)
+    if not callable(trayectoria):
+        return
+    puntos = trayectoria(agente.posicion, rumbo_antes, carro=carro)
+    if len(puntos) >= 2:
+        mundo.registrar_trayectoria(agente.agent_id, "vuelta", puntos, max(1, mundo.costos_de_giro(carro=carro)[1]))
 
 
 def progreso_de_giro(

@@ -39,6 +39,9 @@ POLITICA_POR_DEFECTO = {
     # cosechadora, sobre el rastrojo, y recibe el grano mientras ella sigue cosechando. Requiere hileras y
     # subasta (con asignación directa no tiene efecto). Desactivada por defecto.
     "descarga_en_marcha": False,
+    # Velocidad según el suelo (con `real`): por camino el carro va a velocidad_vacio / velocidad_cargado de su
+    # ficha; dentro del campo (rastrojo), a las más lentas velocidad_rastrojo_*. Desactivada por defecto.
+    "velocidad_por_suelo": False,
 }
 INCERTIDUMBRE_POR_DEFECTO = {
     # None = {minimo: grano_por_celda, maximo: grano_por_celda}: depende de otro campo
@@ -201,7 +204,8 @@ def _validar_secciones(datos: dict) -> None:
         raise ValueError(f"config: politica.asignacion debe ser una de {list(ASIGNACIONES)}")
     if not _es_numero(pol["umbral_aviso"]) or not 0 < pol["umbral_aviso"] <= 1:
         raise ValueError("config: politica.umbral_aviso debe estar en (0, 1]")
-    for clave in ("atender_desde_bodega", "encadenar_servicios", "respetar_cultivo", "descarga_en_marcha"):
+    for clave in ("atender_desde_bodega", "encadenar_servicios", "respetar_cultivo", "descarga_en_marcha",
+                  "velocidad_por_suelo"):
         if not isinstance(pol[clave], bool):
             raise ValueError(f"config: politica.{clave} debe ser true o false")
     for clave, valor in datos["maquinas"].items():
@@ -372,6 +376,9 @@ def cargar_config(ruta: str | Path) -> Config:
     if datos.get("real") is not None and datos["politica"]["movimiento"] != "hileras":
         # R2: el avance de k ticks por celda está en el A* con rumbo (rutas.astar_rumbo_tiempo), que es el de hileras
         raise ValueError("config: real requiere politica.movimiento = hileras")
+    if datos["politica"]["velocidad_por_suelo"] and datos.get("real") is None:
+        # sin `real` todo cruza una celda en 1 tick: no hay cómo ir más lento por el rastrojo
+        raise ValueError("config: politica.velocidad_por_suelo requiere la sección real")
     if datos["politica"]["movimiento"] == "hileras" and datos.get("mapa") is None:
         raise ValueError("config: politica.movimiento = hileras requiere un mapa (las hileras y los lotes vienen de él)")
 

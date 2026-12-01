@@ -106,6 +106,7 @@ Se mantiene la cuadrícula lógica de 12 m, con su tick, sus reservas y las regl
 - **Costos:** distancia, giro de 90° (equivale a ~1–2 celdas) y giro de 180° (solo en rastrojo o camino, con el costo de la vuelta Dubins). Prohibido: cultivo en pie (R13 y R14), obstáculos y fuera del predio.
 - **Heurística:** distancia Manhattan; es admisible porque cada paso cuesta al menos 1.
 - **En caminos:** A* sobre el grafo de caminos (la red ya está soldada). Más adelante, velocidad de traslado mayor en camino.
+  - **Hecho (2026-12-01, con `real`):** con `politica.velocidad_por_suelo` el carro va por camino a su velocidad de siempre (15/10 km/h) y entre los surcos ya cosechados más lento (`velocidad_rastrojo_*` de la ficha: 10/7.5 km/h, un tick más por celda). Moverse por el rastrojo cuesta lo mismo en cualquier dirección. La cosechadora no cambia. El A* recibe el costo de cada paso (`mundo.ticks_de_paso`). Ver `docs/decisiones.md`.
 
 ### 3.4 Carros: descarga en marcha (fase aparte, desactivable)
 
@@ -122,7 +123,7 @@ Un tick es una celda a velocidad de cosecha: 12 m a ~6 km/h ≈ 7 s.
 | Cosechar | ~6 km/h | 1 por celda (como hoy) |
 | Vuelta en cabecera | ~5 km/h | `ceil(largo_Dubins / 10 m)` (una vuelta U de R = 7.5 m mide ~24 m: 3 ticks) |
 | Traslado en rastrojo | ~8 km/h | 1 por celda |
-| Traslado en camino | ~15 km/h | 1 por celda (más rápido, más adelante) |
+| Traslado en camino | ~15 km/h | 1 por celda (con `real` y `politica.velocidad_por_suelo`, el carro va más lento en rastrojo que en camino: 3/4 ticks contra 2/3) |
 
 Todo va en `config` (`maquinas: {radio_giro_m, velocidad_cosecha, velocidad_vuelta, ancho_cabezal_m}`) y se documenta como supuesto.
 

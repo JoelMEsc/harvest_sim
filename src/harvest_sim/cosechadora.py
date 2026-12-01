@@ -37,6 +37,19 @@ def _horizonte(mundo) -> int:
     return getattr(mundo, "horizonte", rutas.HORIZONTE)
 
 DIRECCIONES = {(0, -1): "N", (1, 0): "E", (0, 1): "S", (-1, 0): "O"}
+RUMBO_A_DELTA = {rumbo: delta for delta, rumbo in DIRECCIONES.items()}
+
+
+def _vecinas(a: Celda, b: Celda) -> bool:
+    return abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1
+
+
+def junto_a(cosechadora: Celda, carro: Celda, paso: tuple[int, int]) -> bool:
+    """Descarga en marcha: ¿el carro va junto a la cosechadora para recibir? En una de sus 8 celdas vecinas (a un
+    lado o en diagonal: así la acompaña también cuando el borde del lote va en escalera), pero no delante ni
+    detrás de su `paso` (ahí el sinfín no llega, y delante le estorbaría)."""
+    d = (carro[0] - cosechadora[0], carro[1] - cosechadora[1])
+    return max(abs(d[0]), abs(d[1])) == 1 and d != paso and d != (-paso[0], -paso[1])
 
 
 class EstadoCosechadora(str, Enum):
@@ -97,6 +110,10 @@ class Cosechadora:
         # H6, descarga en marcha: grano pasado al carro en el servicio actual y cuántas descargas en marcha hizo
         self._en_marcha_total = 0
         self.descargas_en_marcha = 0
+        # Incertidumbre (§8) en la descarga en marcha: (servicio, tick desde el que ya fluye el grano). Al alinearse
+        # por primera vez en un servicio se sortea U{0..duracion_extra_maxima} ticks de sincronía (acomodar el carro,
+        # abrir el sinfín) en los que van juntos sin pasar grano, como el extra de la transferencia detenida.
+        self._sincronia: tuple[str, int] | None = None
 
         # Administración del servicio (§7).
         self._num_servicio = 0
@@ -198,7 +215,12 @@ class Cosechadora:
                 self.estado = EstadoCosechadora.YENDO_A_CAMPO
             else:
                 if tick - getattr(self, "_llegada_tick", 0) < self._k(mundo, "cosecha"):
-                    return  # G realista (R2): todavía cruza su celda a velocidad de cosecha (no es espera)
+                    # G realista (R2): todavía cruza su celda a velocidad de cosecha (no es espera). El sinfín no
+                    # para mientras cruza: en marcha pasa grano cada tick, no solo al cambiar de celda (antes el
+                    # flujo quedaba en 1/k del real)
+                    if politica.get("descarga_en_marcha"):
+                        self._descargar_en_marcha(tick, mundo, buzon, siguiente)
+                    return
                 if self._celda_ocupada(siguiente, tick, mundo):
                     self._esperar(tick, mundo, f"espera a que se libere {list(siguiente)}")
                     return
@@ -322,66 +344,62 @@ class Cosechadora:
             self._lleno_desde = tick
         self.estado = EstadoCosechadora.LLENA_ESPERANDO if llena else EstadoCosechadora.COSECHANDO
 
-    def pasada_restante(self, mundo: Mundo) -> tuple[str, list[Celda]] | None:
-        """H6: (rumbo, celdas que le faltan) de la pasada en la que cosecha; None si no cosecha una pasada."""
-        if (self.estado != EstadoCosechadora.COSECHANDO or self.posicion in getattr(mundo, "cabecera", ())
-                or self.orientacion not in ("E", "O")):
-            return None
-        dx = 1 if self.orientacion == "E" else -1
-        x, y = self.posicion
-        resto = []
-        for celda in self._camino[self._siguiente:]:
-            if celda != (x + dx, y) or celda in mundo.cabecera:
-                break
-            resto.append(celda)
-            x += dx
-        return (self.orientacion, resto) if resto else None
-
-    def proximas_pasadas(self, mundo: Mundo, cuantas: int = 2) -> list[tuple[str, list[Celda], int]]:
-        """H6: la pasada actual (lo que le falta) y las siguientes de su recorrido: (rumbo, celdas, ticks que faltan
-        para cosechar la primera). Entre pasadas suma la vuelta de Dubins de la cabecera. Sirve al carro para
-        esperarla en el lateral, en el rastrojo, donde ella va a pasar."""
-        resultado: list[tuple[str, list[Celda], int]] = []
-        actual = self.pasada_restante(mundo)
-        t = 1
-        pos, rumbo = self.posicion, self.orientacion
-        indice = self._siguiente
-        if actual is not None:
-            resultado.append((actual[0], actual[1], 1))
-            t += len(actual[1])
-            indice += len(actual[1])
-            pos, rumbo = actual[1][-1], actual[0]
+    def tramos_por_delante(self, mundo: Mundo, cuantos: int = 3, largo_maximo: int = 40
+                           ) -> list[tuple[list[Celda], int]]:
+        """H6: lo que va a cosechar de corrido: tramos de celdas seguidas (cada una vecina de la anterior, sin vuelta
+        ni traslado entre ellas), en pasadas o en la cabecera, en línea recta o en escalera (el borde de un lote en
+        diagonal). Cada uno con los ticks que faltan para cosechar su primera celda (una celda por tick, como el
+        resto del despacho; entre tramos, la vuelta de Dubins o la distancia). El primero es el que va cosechando
+        si sigue de corrido. Sirve al carro para esperarla a un lado donde ella va a pasar."""
+        resultado: list[tuple[list[Celda], int]] = []
         camino = self._camino
-        while len(resultado) < cuantas and indice < len(camino):
+        indice, pos, rumbo, t = self._siguiente, self.posicion, self.orientacion, 0
+        while len(resultado) < cuantos and indice < len(camino):
             inicio = camino[indice]
-            entrada = mundo.entrada_de_pasada(inicio)
-            if entrada is None:
-                indice += 1  # cabecera: no hay pasada que acompañar
-                continue
-            rumbo_nuevo = entrada[1]
-            dx = 1 if rumbo_nuevo == "E" else -1
+            if (not resultado and self.estado == EstadoCosechadora.COSECHANDO
+                    and not self._con_vuelta(pos, inicio, mundo) and _vecinas(pos, inicio)):
+                llegar = 1
+            elif mundo.entrada_de_pasada(inicio) is not None:
+                llegar = max(1, mundo.ticks_de_vuelta(pos, rumbo, inicio) if rumbo in RUMBO_A_DELTA else 1)
+            else:
+                llegar = max(1, abs(inicio[0] - pos[0]) + abs(inicio[1] - pos[1]))
             celdas = [inicio]
-            while indice + len(celdas) < len(camino) and camino[indice + len(celdas)] == (celdas[-1][0] + dx, inicio[1]):
-                celdas.append(camino[indice + len(celdas)])
-            t += max(1, mundo.ticks_de_vuelta(pos, rumbo, inicio) if rumbo in ("E", "O", "N", "S") else 1)
-            resultado.append((rumbo_nuevo, celdas, t))
+            while indice + len(celdas) < len(camino) and len(celdas) < largo_maximo:
+                c = camino[indice + len(celdas)]
+                if not _vecinas(celdas[-1], c) or self._con_vuelta(celdas[-1], c, mundo):
+                    break
+                celdas.append(c)
+            t += llegar
+            resultado.append((celdas, t))
             t += len(celdas) - 1
             indice += len(celdas)
-            pos, rumbo = celdas[-1], rumbo_nuevo
+            pos = celdas[-1]
+            rumbo = DIRECCIONES.get((celdas[-1][0] - celdas[-2][0], celdas[-1][1] - celdas[-2][1]), rumbo)                 if len(celdas) > 1 else rumbo
         return resultado
 
+    @staticmethod
+    def _con_vuelta(desde: Celda, celda: Celda, mundo: Mundo) -> bool:
+        """¿Para cosechar `celda` desde `desde` hay que dar la vuelta? Sí si es el inicio de una pasada y no se entra
+        desde su celda de cabecera (de frente)."""
+        entrada = mundo.entrada_de_pasada(celda)
+        return entrada is not None and desde != entrada[0]
+
     def _descargar_en_marcha(self, tick: int, mundo: Mundo, buzon: Buzon, siguiente: Celda) -> None:
-        """H6: si su carro va a su lado (RECIBIENDO_EN_MARCHA) y ella sigue a lo largo de la hilera, le pasa grano
-        antes de avanzar (la tasa de transferencia por tick) sin detenerse. Cuando se vacía, o el carro se llena,
-        termina el servicio con TRANSFERENCIA_TERMINADA, igual que la transferencia detenida."""
+        """H6: si su carro va junto a ella (RECIBIENDO_EN_MARCHA, en una celda vecina, también en diagonal, pero no
+        delante ni detrás de su paso) y ella sigue cosechando, le pasa grano antes de avanzar (la tasa de
+        transferencia por tick) sin detenerse. Vale en las pasadas y en la cabecera. Cuando se vacía, o el carro
+        se llena, termina el servicio con TRANSFERENCIA_TERMINADA, igual que la transferencia detenida."""
         carro = self.contratado
-        if carro is None or self.carga == 0 or siguiente[1] != self.posicion[1]:
+        if carro is None or self.carga == 0 or not _vecinas(self.posicion, siguiente):
             return
         x, y = mundo.posicion(carro)
-        if x != self.posicion[0] or abs(y - self.posicion[1]) != 1 or mundo.estado_de(carro) != "RECIBIENDO_EN_MARCHA":
+        paso = (siguiente[0] - self.posicion[0], siguiente[1] - self.posicion[1])
+        if (not junto_a(self.posicion, (x, y), paso) or mundo.estado_de(carro) != "RECIBIENDO_EN_MARCHA"):
             return
+        if tick < self._fluye_desde(tick, mundo):
+            return  # todavía se sincronizan: van juntos sin pasar grano
         tasa = mundo.config.tasa_transferencia
-        pasado = mundo.transferir(self.agent_id, carro, min(self.carga, tasa))
+        pasado = mundo.transferir(self.agent_id, carro, min(self.carga, tasa), diagonal=True)
         self._en_marcha_total += pasado
         if self.carga == 0 or pasado == 0:
             self._enviar(buzon, TipoMensaje.TRANSFERENCIA_TERMINADA, carro, tick,
@@ -389,6 +407,18 @@ class Cosechadora:
             self.servicio, self.contratado, self.propuestas = None, None, {}
             self._en_marcha_total = 0
             self.descargas_en_marcha += 1
+
+    def _fluye_desde(self, tick: int, mundo: Mundo) -> int:
+        """Tick desde el que el grano fluye en marcha en el servicio actual. Con duracion_extra_maxima = 0 es
+        `tick` y no llama al generador (sin incertidumbre nada cambia). El sorteo usa su propio generador
+        («duracion_en_marcha») para no mover la secuencia del extra de las transferencias detenidas."""
+        incertidumbre = getattr(getattr(mundo, "config", None), "incertidumbre", None) or {}
+        extra = incertidumbre.get("duracion_extra_maxima", 0)
+        if extra <= 0:
+            return tick
+        if self._sincronia is None or self._sincronia[0] != self.servicio:
+            self._sincronia = (self.servicio, tick + mundo.azar("duracion_en_marcha").randint(0, extra))
+        return self._sincronia[1]
 
     @staticmethod
     def _entrada(celda: Celda, mundo: Mundo) -> Celda | None:
@@ -688,7 +718,10 @@ class Cosechadora:
         # replanear cada tick puede posponer la salida para siempre. Si el plan anterior sigue valiendo,
         # se cumple; solo se cambia por uno que llegue antes.
         previo = self._plan_vigente(tick, destino, mundo, bloqueadas, reservas)
-        if previo is not None and (plan is None or previo[-1][1] <= plan[-1][1]):
+        # Con hileras, si ya giró 90° en su celda para salir hacia un lado, sale hacia ese lado: cambiar de plan ahí
+        # era girar otros 90° en el sitio, una media vuelta sin curva (la cuenta vueltas_instantaneas)
+        girada = getattr(mundo, "hileras", False) and self.orientacion != getattr(self, "_rumbo_llegada", self.orientacion)
+        if previo is not None and (plan is None or previo[-1][1] <= plan[-1][1] or girada):
             plan = previo
         self._plan_guardado = (destino, plan[1:] if plan else [])
         if plan is None:
@@ -701,8 +734,10 @@ class Cosechadora:
         celda, _ = plan[0]
         self._plan = plan[1:]
         if getattr(mundo, "hileras", False):
+            antes = self.orientacion
             self.orientacion, self._giro = rutas.progreso_de_giro(
                 self.posicion, self.orientacion, plan, *mundo.costos_de_giro(), self._giro)
+            rutas.anunciar_media_vuelta(self, antes, mundo, carro=False)
         if celda != self.posicion:
             self._mover_a(celda)
             return True
@@ -825,6 +860,7 @@ class Cosechadora:
 
         self.orientacion = DIRECCIONES[(dx, dy)]
         self.posicion = destino
+        self._rumbo_llegada = self.orientacion  # para no voltearse en su celda con dos giros de 90° seguidos
 
     # ------------------------------------------------------------------ apoyo
 

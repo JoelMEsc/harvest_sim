@@ -58,7 +58,9 @@ def _ficha(tmp_path, cambios):
 def test_las_fichas_reales_cargan_y_todo_dato_tiene_origen():
     for ruta in (COSECHADORA, CARRO, CULTIVO):
         ficha = f.cargar_ficha(ruta)
-        assert ficha.si and set(ficha.si) == set(ficha.origen) == set(f.CAMPOS[ficha.tipo])
+        # todos los obligatorios; de los opcionales (velocidad por camino del carro), los que traiga
+        assert ficha.si and set(ficha.si) == set(ficha.origen)
+        assert set(f.CAMPOS[ficha.tipo]) <= set(ficha.si) <= set(f.CAMPOS[ficha.tipo]) | set(f.CAMPOS_OPCIONALES.get(ficha.tipo, {}))
         assert all(len(o) == 1 for o in ficha.origen.values())
 
 

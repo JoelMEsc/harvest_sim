@@ -75,6 +75,9 @@ class Mundo:
         self.cabecera: frozenset[Celda] = frozenset()
         self._entradas: dict[Celda, tuple[Celda, str]] = {}  # inicio de pasada -> (celda de entrada, rumbo)
         self._coberturas: dict[str, cob.Cobertura] = {}
+        # Velocidad según el suelo (config.py valida que velocidad_por_suelo venga con `real`)
+        self.velocidad_por_suelo = getattr(config, "real", None) is not None and bool(
+            config.politica.get("velocidad_por_suelo", False))
 
         self._agentes = {}
         self._cosechadas: dict[Celda, int] = {}  # celda -> grano obtenido
@@ -148,6 +151,26 @@ class Mundo:
         if real is None:
             return 1
         return real["ticks_por_celda"][self._tipo(agent_id)][modo]
+
+    def ticks_de_paso(self, agent_id: str, modo: str, desde: Celda, hacia: Celda) -> int:
+        """Ticks que tarda el agente en avanzar de `desde` a la vecina `hacia` en `modo`, según el suelo (manda la
+        celda a la que entra, como en metricas.suelo_de_carros): con velocidad_por_suelo, el carro que entra al
+        campo (rastrojo, cabecera incluida) usa `<modo>_rastrojo`, más lento; por camino, su velocidad de siempre.
+        La cosechadora no cambia. Sin `real` ni la bandera, `ticks_por_celda(agent_id, modo)`."""
+        if self.velocidad_por_suelo and hacia in self._celdas_campo and self._tipo(agent_id) == "carro":
+            modo = f"{modo}_rastrojo"
+        return self.ticks_por_celda(agent_id, modo)
+
+    def costo_de_paso(self, agent_id: str, modo: str):
+        """(costo_paso, paso_minimo) para rutas.astar_rumbo_tiempo: los ticks de cada avance según ticks_de_paso y el
+        menor de ellos (para la heurística). (None, None) si todo avance cuesta lo mismo (el A* de siempre)."""
+        if not self.velocidad_por_suelo or self._tipo(agent_id) != "carro":
+            return None, None
+        minimo = min(self.ticks_por_celda(agent_id, modo), self.ticks_por_celda(agent_id, f"{modo}_rastrojo"))
+
+        def costo(desde: Celda, hacia: Celda) -> int:
+            return self.ticks_de_paso(agent_id, modo, desde, hacia)
+        return costo, minimo
 
     def bloqueadas_fijas(self, agent_id: str) -> set[Celda]:
         """Obstáculos (R10) y fuera de campo (R12) para todos; además, la bodega para las cosechadoras (R9)."""
@@ -436,21 +459,19 @@ class Mundo:
         agente = self._agentes[cosechadora]
         return getattr(agente, "contratado", None) == carro and agente.carga > 0
 
-    def proximas_pasadas(self, agent_id: str) -> list[tuple[str, list[Celda], int]]:
-        """H6: (rumbo, celdas, ticks para llegar) de la pasada actual y la siguiente de esa cosechadora."""
-        proximas = getattr(self._agentes[agent_id], "proximas_pasadas", None)
-        return proximas(self) if callable(proximas) else []
-
-    def pasada_restante(self, agent_id: str) -> tuple[str, list[Celda]] | None:
-        """H6: (rumbo E/O, celdas que le faltan) de la pasada que la cosechadora está cosechando; None si no está
-        en una pasada (cabecera, traslado o vuelta)."""
-        resto = getattr(self._agentes[agent_id], "pasada_restante", None)
-        return resto(self) if callable(resto) else None
+    def tramos_por_delante(self, agent_id: str, cuantos: int = 3) -> list[tuple[list[Celda], int]]:
+        """H6: lo que esa cosechadora va a cosechar de corrido, en tramos, con los ticks para llegar a cada uno
+        (ver Cosechadora.tramos_por_delante). [] si el agente no lo sabe (dobles de prueba)."""
+        tramos = getattr(self._agentes[agent_id], "tramos_por_delante", None)
+        return tramos(self, cuantos) if callable(tramos) else []
 
     def costos_de_giro(self, carro: bool = False) -> tuple[int, int]:
         """(giro de 90°, media vuelta en K) en ticks extra para el A* con rumbo de los traslados. 90°: el cuarto de
         circunferencia (πR/2) a su velocidad, en ticks (un tick = una celda a velocidad de cosecha), menos el tick
-        de avance; la vuelta en K, dos de ellos. El carro usa su propio radio y su velocidad."""
+        de avance; la vuelta en K, tres cuartos de vuelta con su avance (adelante, reversa y adelante otra vez).
+        Con dos costaba lo mismo que la vuelta en U por la celda de al lado y el A* la elegía aunque hubiera
+        rastrojo para dar la vuelta; ahora solo la usa cuando no hay otra (un callejón). El carro usa su propio
+        radio y su velocidad."""
         m = self.config.maquinas
         if carro:
             radio, velocidad = m["radio_giro_carro_m"], m["velocidad_carro_kmh"]
@@ -462,16 +483,73 @@ class Mundo:
             avance = real["ticks_por_celda"]["carro" if carro else "cosechadora"]["vacio" if carro else "traslado"]
             segundos = math.pi * radio / 2 / (velocidad / 3.6)
             giro90 = max(0, math.ceil(segundos / real["segundos_por_tick"] - 1e-9) - avance)
-            return giro90, 2 * (giro90 + avance)
+            return giro90, 3 * (giro90 + avance)
         cuarto = math.pi * radio / 2 / self.tamano_celda_m * m["velocidad_cosecha_kmh"] / velocidad
         giro90 = max(0, math.ceil(cuarto - 1e-9) - 1)
-        return giro90, 2 * (giro90 + 1)
+        return giro90, 3 * (giro90 + 1)
+
+    def trayectoria_vuelta_k(self, celda: Celda, rumbo: str, carro: bool = False, paso_m: float = 2.0
+                             ) -> list[list[float]]:
+        """La vuelta en K (media vuelta sin salir de la zona de su celda) como curva para Unity (evento TRAYECTORIA,
+        tramo «vuelta»): [x, y, rumbo] en metros del marco de la cuadrícula; el rumbo es hacia donde apunta la
+        máquina (en la reversa va de reversa, no se voltea). Si la celda de enfrente está libre: cuarto de vuelta
+        hacia adelante, cuarto de vuelta en reversa y derecho hasta su celda; si no (un callejón): lo mismo al
+        revés, empezando de reversa. Gira hacia el lado que tenga libre."""
+        m = self.config.maquinas
+        radio = m["radio_giro_carro_m"] if carro else m["radio_giro_m"]
+        s = self.tamano_celda_m
+        angulo = {"E": 0.0, "S": math.pi / 2, "O": math.pi, "N": 3 * math.pi / 2}[rumbo]
+        frente = {"E": (1, 0), "S": (0, 1), "O": (-1, 0), "N": (0, -1)}[rumbo]
+        derecha = (-frente[1], frente[0])  # con y hacia abajo (S = +π/2), la derecha de E es S
+
+        def libre(c: Celda) -> bool:
+            return (0 <= c[0] < self.ancho and 0 <= c[1] < self.alto and c not in self._fijas_todos
+                    and c not in self._en_pie)
+
+        def celda_a(d: tuple[int, int]) -> Celda:
+            return celda[0] + d[0], celda[1] + d[1]
+
+        adelante = libre(celda_a(frente))
+        # lado: +1 gira a la derecha (hacia derecha), −1 a la izquierda; se mira la celda de ese lado, adelante o atrás
+        hacia = frente if adelante else (-frente[0], -frente[1])
+        lado = 1
+        if not libre(celda_a(derecha)) and not libre((celda[0] + derecha[0] + hacia[0], celda[1] + derecha[1] + hacia[1])):
+            lado = -1
+        # marco local: x hacia adelante, y hacia el lado del giro, t = cuánto giró (con y hacia abajo, t > 0 es a la
+        # derecha). Adelante primero: cuarto de vuelta hacia adelante hasta (R, R, 90°), cuarto de vuelta en reversa
+        # hasta (2R, 0, 180°) y derecho de regreso a (0, 0, 180°).
+        puntos_local: list[tuple[float, float, float]] = []
+        n = max(2, math.ceil(math.pi * radio / 2 / paso_m))
+        for i in range(n + 1):
+            t = math.pi / 2 * i / n
+            puntos_local.append((radio * math.sin(t), radio * (1 - math.cos(t)), t))
+        for i in range(1, n + 1):  # en reversa: d(x, y) = −(cos t, sen t)·ds y t sigue creciendo
+            t = math.pi / 2 + math.pi / 2 * i / n
+            puntos_local.append((2 * radio - radio * math.sin(t), radio + radio * math.cos(t), t))
+        recta = max(1, math.ceil(2 * radio / paso_m))
+        for i in range(1, recta + 1):
+            puntos_local.append((2 * radio * (1 - i / recta), 0.0, math.pi))
+        if not adelante:
+            # callejón: el mismo camino recorrido al revés y girado 180° (empieza de reversa); se refleja para que
+            # ocupe el mismo lado: queda atrás de la celda en vez de adelante
+            puntos_local = [(-x, y, math.pi - t) for x, y, t in reversed(puntos_local)]
+        cx, cy = celda[0] * s, celda[1] * s
+        cos_a, sen_a = math.cos(angulo), math.sin(angulo)
+        res = []
+        for x, y, t in puntos_local:
+            y *= lado
+            t *= lado
+            res.append([round(cx + x * cos_a - y * sen_a, 3), round(cy + x * sen_a + y * cos_a, 3),
+                        round((angulo + t) % (2 * math.pi), 4)])
+        return res
 
     def planear_con_rumbo(self, origen: Celda, rumbo: str, destino: Celda, tick: int, bloqueadas: set[Celda],
                           reservas, horizonte: int | None = None, permanencia: int | None = None,
-                          carro: bool = False, ticks_por_paso: int = 1, ya_esperado: int = 0):
+                          carro: bool = False, ticks_por_paso: int = 1, ya_esperado: int = 0,
+                          costo_paso=None, paso_minimo: int | None = None):
         """Con hileras, los traslados usan A* con rumbo (el giro cuesta tiempo); sin hileras, el BFS de siempre.
-        G realista: `ticks_por_paso` y `ya_esperado` (ver rutas.astar_rumbo_tiempo); `real` exige hileras."""
+        G realista: `ticks_por_paso` y `ya_esperado` (ver rutas.astar_rumbo_tiempo); `real` exige hileras.
+        Suelo y surcos: `costo_paso` y `paso_minimo` salen de `costo_de_paso` (None = todo avance cuesta lo mismo)."""
         if horizonte is None:
             horizonte = self.horizonte
         if not self.hileras:
@@ -479,7 +557,8 @@ class Mundo:
                                     permanencia)
         giro90, giro180 = self.costos_de_giro(carro=carro)
         return rutas.astar_rumbo_tiempo(origen, rumbo, destino, tick, self.ancho, self.alto, bloqueadas, reservas,
-                                        giro90, giro180, horizonte, permanencia, ticks_por_paso, ya_esperado)
+                                        giro90, giro180, horizonte, permanencia, ticks_por_paso, ya_esperado,
+                                        costo_paso, paso_minimo)
 
     def trayectoria_de_vuelta(self, desde: Celda, rumbo_desde: str, celda: Celda, paso_m: float = 2.0) -> list[list[float]]:
         """La curva de Dubins de la vuelta hacia la pasada que empieza en `celda`, muestreada cada `paso_m` metros:
@@ -669,8 +748,10 @@ class Mundo:
     def cosechada(self, celda: Celda) -> bool:
         return tuple(celda) in self._cosechadas
 
-    def transferir(self, de: str, a: str, cantidad: int) -> int:
-        """Transfiere grano de forma atómica entre agentes vecinos."""
+    def transferir(self, de: str, a: str, cantidad: int, diagonal: bool = False) -> int:
+        """Transfiere grano de forma atómica entre agentes vecinos. `diagonal` (descarga en marcha): también en una
+        celda vecina en diagonal; en un borde en escalera van lado a lado en diagonal y la cuadrícula los separa
+        así (≈17 m entre centros con celdas de 12 m, el alcance de un sinfín de descarga de una S7 con cabezal)."""
         origen = self._agentes[de]
         destino = self._agentes[a]
 
@@ -680,7 +761,8 @@ class Mundo:
         x1, y1 = origen.posicion
         x2, y2 = destino.posicion
 
-        if abs(x1 - x2) + abs(y1 - y2) != 1:
+        vecinos = (max(abs(x1 - x2), abs(y1 - y2)) == 1) if diagonal else (abs(x1 - x2) + abs(y1 - y2) == 1)
+        if not vecinos:
             raise ValueError("la transferencia requiere agentes vecinos")
 
         espacio_libre = max(0, destino.capacidad - destino.carga)
@@ -726,6 +808,8 @@ class Mundo:
             lph = real["litros_por_hora"][tipo]
             modo = "traslado" if tipo == "cosechadora" else "cargado"
             k = real["ticks_por_celda"][tipo][modo]
+            if self.velocidad_por_suelo and tipo == "carro":
+                k = max(k, real["ticks_por_celda"][tipo][f"{modo}_rastrojo"])  # cuenta todo como rastrojo, lo más lento
             horas = real["segundos_por_tick"] / 3600
             return celdas * k * horas * lph[modo] + ticks_encendido * horas * lph["ralenti"]
         return (celdas * comb[f"consumo_por_celda_{self._tipo(agent_id)}"]
