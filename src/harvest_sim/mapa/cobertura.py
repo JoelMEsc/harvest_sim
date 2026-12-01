@@ -6,10 +6,12 @@ Dubins están en `dubins.py`). Aquí todo vive en la cuadrícula de la simulaci�
 hileras van a lo largo del eje x (con mapa, la cuadrícula está girada con el rumbo de los surcos) y una pasada es
 un tramo de una fila.
 
-- **Cabecera** (`cabecera`): el anillo del lote donde se dan las vueltas. En los extremos de cada tramo de fila
-  (donde terminan las hileras) tiene `k` celdas, suficientes para la vuelta con el radio de giro; en las orillas
-  paralelas a las hileras (la primera y la última fila de cada columna) tiene una celda, para poder pasar de un
-  extremo al otro. Se cosecha primero («abrir el campo»), así todas las vueltas de después son sobre rastrojo.
+- **Cabecera** (`cabecera`): el anillo donde se dan las vueltas, de `k` celdas de ancho (lo que pide la vuelta con
+  el radio de giro) alrededor de todo el lote y de cada obstáculo que tenga adentro (Zhou et al., 2014: cabecera
+  alrededor de cada obstáculo y el cuerpo del lote en bloques sin obstáculos). Se cosecha a vueltas (`vueltas`):
+  la orilla del lote cuando se empieza («abrir el campo») y el anillo de un obstáculo en cuanto las pasadas llegan
+  a él, de afuera hacia el obstáculo; así todas las vueltas de después son sobre rastrojo y la máquina nunca se
+  mete a un callejón donde tenga que voltearse en su celda.
 - **Pasadas** (`pasadas`): los tramos de fila que quedan dentro de la cabecera. Cada una se cosecha de punta a
   punta a lo largo de las hileras.
 - **Bloques** (`bloques`): descomposición boustrophedon (Choset): filas consecutivas cuyas pasadas se traslapan
@@ -101,7 +103,104 @@ def cabecera(celdas: set[Celda], k: int) -> set[Celda]:
         for a, b in zip(ys, ys[1:]):  # una muesca o un obstáculo parten la columna: también es orilla
             if b != a + 1:
                 anillo.update({(x, a), (x, b)})
-    return anillo & set(celdas)
+    # Ancho constante alrededor de todo el lote y de cada obstáculo (Zhou et al., 2014; Fields2Cover): toda celda a
+    # `k` celdas o menos (Chebyshev, con diagonales) de algo que no es lote. Contiene lo de arriba y cierra el anillo:
+    # cada capa es una vuelta completa. Sin esto, alrededor de un obstáculo el anillo quedaba abierto en las esquinas
+    # y en los bordes en escalera la segunda capa quedaba en pedazos: la cosechadora se metía a un callejón y daba
+    # media vuelta en su celda
+    dentro = set(celdas)
+    anillo.update(c for c, p in profundidad(dentro).items() if p <= k)
+    return anillo & dentro
+
+
+def _vecinos8(celda: Celda) -> list[Celda]:
+    x, y = celda
+    return [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+
+
+def profundidad(celdas: set[Celda]) -> dict[Celda, int]:
+    """Qué tan adentro del lote está cada celda: 1 = toca (también en diagonal) algo que no es del lote (la orilla o
+    un obstáculo), 2 = toca una de profundidad 1, etc. (distancia de Chebyshev a lo que no es lote)."""
+    prof: dict[Celda, int] = {}
+    frente = [c for c in celdas if any(v not in celdas for v in _vecinos8(c))]
+    for c in frente:
+        prof[c] = 1
+    while frente:
+        siguiente = []
+        for c in frente:
+            for v in _vecinos8(c):
+                if v in celdas and v not in prof:
+                    prof[v] = prof[c] + 1
+                    siguiente.append(v)
+        frente = siguiente
+    return prof
+
+
+def vueltas(componente: set[Celda], inicio: Celda, prof: dict[Celda, int], rumbo: tuple[int, int] = (0, 0)
+            ) -> list[Celda]:
+    """Orden para cosechar una franja de cabecera dándole vueltas, como se abre un campo o se rodea un obstáculo:
+    recorre la capa de `inicio` (las celdas de su misma profundidad) siguiéndola siempre en el mismo sentido de giro
+    alrededor del centro de la franja, y después las demás capas, de la más cercana a la más lejana (en el borde del
+    lote: de afuera hacia adentro; alrededor de un obstáculo: de afuera hacia el obstáculo). Así no hay callejones
+    ni medias vueltas: cada paso es recto o de 90°. El sentido se elige para seguir derecho con `rumbo` si se puede."""
+    cx = sum(x for x, _ in componente) / len(componente)
+    cy = sum(y for _, y in componente) / len(componente)
+
+    def angulo(c: Celda) -> float:
+        return math.atan2(c[1] - cy, c[0] - cx)
+
+    def avance(desde: Celda, hacia: Celda, sentido: int) -> float:
+        d = (angulo(hacia) - angulo(desde)) * sentido
+        return (d + math.pi) % (2 * math.pi) - math.pi  # en (-π, π]: positivo = gira en `sentido`
+
+    def capa(c: Celda) -> int:
+        return prof.get(c, 1)
+
+    def paseo(sentido: int) -> list[Celda]:
+        hechas = {inicio}
+        orden = [inicio]
+        actual, dirx = inicio, rumbo
+        pendientes_capa = sorted({capa(c) for c in componente}, key=lambda p: (abs(p - capa(inicio)), p))
+        for p in pendientes_capa:
+            restantes = {c for c in componente if capa(c) == p and c not in hechas}
+            while restantes:
+                vecinas = [v for v in ((actual[0] + 1, actual[1]), (actual[0] - 1, actual[1]),
+                                       (actual[0], actual[1] + 1), (actual[0], actual[1] - 1)) if v in restantes]
+                if vecinas:
+                    siguiente = min(vecinas, key=lambda v: (
+                        avance(actual, v, sentido) < -1e-9,  # primero las que siguen el sentido de la vuelta
+                        (v[0] - actual[0], v[1] - actual[1]) != dirx,  # luego, seguir derecho
+                        -avance(actual, v, sentido), v))
+                else:  # se acabó el tramo: la más cercana de la capa (el traslado va por rastrojo)
+                    siguiente = min(restantes, key=lambda v: (abs(v[0] - actual[0]) + abs(v[1] - actual[1]),
+                                                              -avance(actual, v, sentido), v))
+                paso = (siguiente[0] - actual[0], siguiente[1] - actual[1])
+                dirx = paso if abs(paso[0]) + abs(paso[1]) == 1 else (0, 0)
+                orden.append(siguiente)
+                hechas.add(siguiente)
+                restantes.discard(siguiente)
+                actual = siguiente
+        return orden
+
+    def costo(orden: list[Celda]) -> tuple[int, int]:
+        """(saltos entre celdas no vecinas, medias vueltas): lo que se quiere evitar."""
+        saltos = vueltas_180 = 0
+        anterior = rumbo
+        for a, b in zip(orden, orden[1:]):
+            paso = (b[0] - a[0], b[1] - a[1])
+            if abs(paso[0]) + abs(paso[1]) != 1:
+                saltos += 1
+                anterior = (0, 0)
+                continue
+            vueltas_180 += paso == (-anterior[0], -anterior[1]) and anterior != (0, 0)
+            anterior = paso
+        return saltos + vueltas_180, vueltas_180
+
+    def primer_paso_derecho(orden: list[Celda]) -> bool:
+        return len(orden) > 1 and (orden[1][0] - orden[0][0], orden[1][1] - orden[0][1]) == rumbo
+
+    opciones = [paseo(1), paseo(-1)]
+    return min(opciones, key=lambda o: (costo(o), not primer_paso_derecho(o)))
 
 
 def bloques(pasadas: list[Pasada]) -> list[list[Pasada]]:
@@ -243,6 +342,19 @@ def recorrido_cabecera(cab: set[Celda], desde: Celda | None) -> list[Celda]:
     return orden
 
 
+def _componente(celda: Celda, celdas: set[Celda]) -> set[Celda]:
+    """Las celdas de `celdas` conectadas (vecindad 4) con `celda`."""
+    vistas = {celda}
+    frente = [celda]
+    while frente:
+        x, y = frente.pop()
+        for v in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if v in celdas and v not in vistas:
+                vistas.add(v)
+                frente.append(v)
+    return vistas
+
+
 def _alcance(desde: Celda, libres: set[Celda]) -> dict[Celda, int]:
     """Distancias en vecindad 4 desde `desde` andando solo por `libres` (rastrojo y caminos)."""
     dist = {desde: 0}
@@ -262,13 +374,13 @@ def secuencia_alcanzable(r: Cobertura, inicio: Celda, transitables: set[Celda]
                          ) -> tuple[list[Celda], dict[Celda, tuple[Celda, str]], int]:
     """Orden de cosecha que nunca obliga a cruzar cultivo en pie, como se hace en el campo:
 
-    1. «abrir el campo»: cosecha la cabecera que puede alcanzar por rastrojo o camino, siempre la celda alcanzable
-       más cercana (prefiriendo seguir derecho);
+    1. «abrir el campo»: cosecha la cabecera que puede alcanzar por rastrojo o camino a vueltas (`vueltas`): desde la
+       celda alcanzable más cercana, toda su franja en el mismo sentido de giro, capa por capa;
     2. recorre las pasadas en el orden planeado; cada una se entra de frente desde una celda de cabecera ya
        cosechada (si la entrada planeada sigue en pie, la pasada se hace en sentido contrario; si ninguna punta
        está lista, se pospone);
-    3. después de cada pasada cosecha la cabecera que quedó alcanzable (por ejemplo, la que rodea un obstáculo
-       en medio del lote, que solo se alcanza cuando las pasadas llegan a ella).
+    3. después de cada pasada cosecha, también a vueltas, la cabecera que quedó alcanzable (por ejemplo, el anillo
+       que rodea un obstáculo en medio del lote, que solo se alcanza cuando las pasadas llegan a él).
 
     Devuelve (celdas en orden, {inicio de pasada: (celda de entrada, rumbo)}, celdas que no se pudieron alcanzar
     sin cruzar cultivo; esas van al final y el planificador de traslados las resuelve)."""
@@ -278,8 +390,16 @@ def secuencia_alcanzable(r: Cobertura, inicio: Celda, transitables: set[Celda]
     entradas: dict[Celda, tuple[Celda, str]] = {}
     pos = inicio
     rumbo = (0, 0)
+    prof = profundidad(set(r.cabecera) | {c for p in r.pasadas for c in p.celdas()})
+
+    def alcanzable(c: Celda) -> bool:
+        x, y = c
+        libres = transitables | hecho
+        return any(v in libres or v == pos for v in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
 
     def abrir():
+        """La cabecera que ya se alcanza, a vueltas (`vueltas`): primero la celda alcanzable más cercana y desde
+        ella toda su franja en el mismo sentido de giro; lo que todavía no se alcanza queda para después."""
         nonlocal pos, rumbo
         while pendientes:
             dist = _alcance(pos, transitables | hecho | {pos})
@@ -294,12 +414,17 @@ def secuencia_alcanzable(r: Cobertura, inicio: Celda, transitables: set[Celda]
                             mejor = (clave, c)
             if mejor is None:
                 return
-            c = mejor[1]
-            rumbo = (c[0] - pos[0], c[1] - pos[1]) if abs(c[0] - pos[0]) + abs(c[1] - pos[1]) == 1 else (0, 0)
-            orden.append(c)
-            hecho.add(c)
-            pendientes.discard(c)
-            pos = c
+            primera = mejor[1]
+            if abs(primera[0] - pos[0]) + abs(primera[1] - pos[1]) != 1:
+                rumbo = (0, 0)  # llega por un traslado: no se sabe con qué rumbo
+            for c in vueltas(_componente(primera, pendientes), primera, prof, rumbo):
+                if c != primera and not alcanzable(c):
+                    break  # el resto de la franja, cuando se alcance
+                rumbo = (c[0] - pos[0], c[1] - pos[1]) if abs(c[0] - pos[0]) + abs(c[1] - pos[1]) == 1 else (0, 0)
+                orden.append(c)
+                hecho.add(c)
+                pendientes.discard(c)
+                pos = c
 
     abrir()
     cola = list(r.orden)

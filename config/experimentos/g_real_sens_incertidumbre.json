@@ -1,0 +1,13 @@
+{
+  "nombre": "g_real_sens_incertidumbre",
+  "descripcion": "G realista, sensibilidad a los supuestos de incertidumbre: extra de duración 0/21/42 ticks (0, 30 y 60 s como máximo) × retraso máximo de mensajes 0/7/21 ticks (0, ~10 y ~30 s, con probabilidad 0.1) × detenida contra en marcha, con anticipada_plus × 10 seeds.",
+  "escenarios": ["config/escenario_g_real_incertidumbre.json"],
+  "estrategias": ["anticipada_plus"],
+  "barrido": {
+    "incertidumbre.duracion_extra_maxima": [0, 21, 42],
+    "incertidumbre.retraso_mensajes.maximo": [0, 7, 21],
+    "politica.descarga_en_marcha": [false, true]
+  },
+  "seeds": {"desde": 0, "cantidad": 10},
+  "metrica": "tiempo_ocioso_total"
+}

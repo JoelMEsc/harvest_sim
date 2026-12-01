@@ -1,0 +1,9 @@
+{
+  "nombre": "g_real_incertidumbre",
+  "descripcion": "G realista con incertidumbre en tiempos reales (supuestos, sin fuente): cada transferencia detenida, descarga al camión o sincronía de la descarga en marcha tarda U{0..21} ticks extra (0-30 s); 10 % de los mensajes llega U{1..7} ticks tarde (hasta ~10 s). El rendimiento ya varía con el mapa por seed. 4 estrategias × transferencia detenida contra descarga en marcha × 20 seeds.",
+  "escenarios": ["config/escenario_g_real_incertidumbre.json"],
+  "estrategias": ["base", "subasta", "anticipada", "anticipada_plus"],
+  "barrido": {"politica.descarga_en_marcha": [false, true]},
+  "seeds": {"desde": 0, "cantidad": 20},
+  "metrica": "tiempo_ocioso_total"
+}

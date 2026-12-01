@@ -1,0 +1,10 @@
+{
+  "nombre": "g_real_suelo",
+  "descripcion": "G realista: efecto de la velocidad según el suelo (el carro va a 15/10 km/h por camino y a 10/7.5 entre los surcos ya cosechados) contra la misma velocidad en todo suelo × base y anticipada_plus × 20 seeds.",
+  "escenarios": ["config/escenario_g_real.json"],
+  "estrategias": ["base", "anticipada_plus"],
+  "referencia": "base",
+  "barrido": {"politica.velocidad_por_suelo": [false, true]},
+  "seeds": {"desde": 0, "cantidad": 20},
+  "metrica": "tiempo_ocioso_total"
+}

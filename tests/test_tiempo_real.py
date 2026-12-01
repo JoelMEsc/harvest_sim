@@ -37,7 +37,7 @@ def test_ticks_por_celda_elige_la_velocidad_mas_cercana(kmh, k):
 def test_resolver_real_da_los_valores_del_plan():
     r = resolver_real(dict(REAL), 12.0)
     assert r["ticks_por_celda"] == {"cosechadora": {"cosecha": 5, "traslado": 3, "vuelta": 6},
-                                    "carro": {"vacio": 2, "cargado": 3}}
+                                    "carro": {"vacio": 2, "cargado": 3, "vacio_rastrojo": 3, "cargado_rastrojo": 4}}
     assert (r["capacidad_cosechadora"], r["capacidad_carro"]) == (7641, 27941)
     assert (r["tasa_transferencia"], r["tasa_descarga"]) == (156, 335)   # 108 y 233 kg/s × 1.44 s
     assert r["grano_por_celda"] == 65                                      # 0.45 kg/m² × 144 m²
@@ -113,8 +113,9 @@ def test_mundo_con_real_horizonte_y_giros_en_segundos(tmp_path):
     m = Mundo(cargar_config(_escenario(tmp_path)))
     assert m.horizonte == 50
     giro90, giro180 = m.costos_de_giro()
-    # cuarto de vuelta: π · 7.5 m / 2 a 5 km/h = 8.48 s = 6 ticks de 1.44 s, menos 3 del avance en traslado
-    assert (giro90, giro180) == (3, 12)
+    # cuarto de vuelta: π · 7.5 m / 2 a 5 km/h = 8.48 s = 6 ticks de 1.44 s, menos 3 del avance en traslado;
+    # la vuelta en K son tres cuartos de vuelta con su avance (adelante, reversa, adelante): 3 · (3 + 3)
+    assert (giro90, giro180) == (3, 18)
     assert Mundo(cargar_config(RAIZ / "config" / "escenario_g_hileras.json")).horizonte == rutas.HORIZONTE
 
 

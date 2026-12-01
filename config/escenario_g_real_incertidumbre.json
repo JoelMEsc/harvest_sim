@@ -1,0 +1,21 @@
+{
+  "nombre": "escenario_g_real_incertidumbre",
+  "seed": 0,
+  "num_carros": 2,
+  "num_cosechadoras": 2,
+  "mapa": "mapas/el_pueblito.json",
+  "politica": {"respetar_cultivo": true, "movimiento": "hileras", "velocidad_por_suelo": true,
+               "descarga_en_marcha": true},
+  "real": {
+    "segundos_por_tick": 1.44,
+    "horizonte_s": 72,
+    "jornada_max_s": 28800,
+    "cosechadora": "maquinas/jd_s7_700.json",
+    "carro": "maquinas/kinze_1121_jd_8r410.json",
+    "cultivo": "maquinas/maiz_el_pueblito.json"
+  },
+  "incertidumbre": {
+    "duracion_extra_maxima": 21,
+    "retraso_mensajes": {"probabilidad": 0.1, "maximo": 7}
+  }
+}

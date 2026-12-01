@@ -314,7 +314,9 @@ def movimiento_cosechadoras(fuente) -> dict:
       corta una hilera con el cabezal atravesado. Con hileras reales debe ser 0.
     - pasos_sobre_cultivo: entra a una celda de campo todavía en pie y no la cosecha (la pisa). Debe ser 0.
     - vueltas_instantaneas: invierte su rumbo (E↔O, N↔S) entre dos movimientos seguidos sin haberse detenido
-      al menos 2 ticks a dar la vuelta (una vuelta en K): una vuelta de 180° con radio 0 y sin tiempo. Debe ser 0.
+      al menos 2 ticks a dar la vuelta, o (con hileras) sin una curva en el log (TRAYECTORIA: la vuelta de
+      cabecera o la vuelta en K): una vuelta de 180° con radio 0. Debe ser 0. Con `real` la cosechadora siempre se queda k ticks en su
+      celda, así que solo la regla de los 2 ticks nunca contaba nada.
     - eficiencia_campo: celdas cosechadas / ticks en que alguna cosechadora estuvo fuera de la base (en %).
     """
     linea = linea_de_tiempo(fuente)
@@ -326,9 +328,15 @@ def movimiento_cosechadoras(fuente) -> dict:
     lado = pisadas = vueltas = activos = 0
     rumbo_anterior: dict[str, str | None] = {a: None for a in cosechadoras}
     quieta: dict[str, int] = {a: 0 for a in cosechadoras}  # ticks sin moverse desde el último movimiento
+    curva: dict[str, bool] = {a: False for a in cosechadoras}  # hubo TRAYECTORIA desde el último movimiento
+    # sin hileras no hay curvas en el log (ni vueltas en K que dibujar): ahí sigue la regla de los 2 ticks
+    con_hileras = bool(linea.mundo.get("cabecera"))
     opuesto = {"N": "S", "S": "N", "E": "O", "O": "E"}
     for t in linea.ticks:
         nuevas = {tuple(c) for c in linea.celdas_nuevas[t]}
+        for e in linea.eventos[t]:
+            if e.get("tipo") == "TRAYECTORIA" and e.get("agente") in curva:
+                curva[e["agente"]] = True
         if t > 0:
             for a in cosechadoras:
                 if linea.estado[a][t] not in (EN_BASE, "FIN"):
@@ -342,10 +350,12 @@ def movimiento_cosechadoras(fuente) -> dict:
                     lado += ahora[1] != antes[1] and celda not in cabecera
                 elif celda in campo and celda not in cosechadas:
                     pisadas += 1
-                if rumbo_anterior[a] is not None and opuesto[rumbo_anterior[a]] == ahora[2] and quieta[a] < 2:
+                if (rumbo_anterior[a] is not None and opuesto[rumbo_anterior[a]] == ahora[2]
+                        and (quieta[a] < 2 or (con_hileras and not curva[a]))):
                     vueltas += 1
                 rumbo_anterior[a] = ahora[2]
                 quieta[a] = 0
+                curva[a] = False
         cosechadas |= nuevas
     # G realista: una celda cuesta k ticks cosechando, así que el máximo ya no es una celda por tick
     k = (((linea.config or {}).get("real") or {}).get("ticks_por_celda") or {}).get("cosechadora", {}).get("cosecha", 1)

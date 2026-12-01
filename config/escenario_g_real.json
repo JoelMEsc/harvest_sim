@@ -4,7 +4,7 @@
   "num_carros": 2,
   "num_cosechadoras": 2,
   "mapa": "mapas/el_pueblito.json",
-  "politica": {"respetar_cultivo": true, "movimiento": "hileras"},
+  "politica": {"respetar_cultivo": true, "movimiento": "hileras", "velocidad_por_suelo": true},
   "real": {
     "segundos_por_tick": 1.44,
     "horizonte_s": 72,

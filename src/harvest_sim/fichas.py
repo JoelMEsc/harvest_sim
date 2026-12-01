@@ -39,6 +39,11 @@ CAMPOS: dict[str, dict[str, tuple[int, ...]]] = {
         "cv_rendimiento": u.ADIMENSIONAL, "densidad_diesel": u.MASA_POR_VOLUMEN, "longitud_correlacion": u.LONGITUD,
     },
 }
+# Campos que una ficha puede traer o no. Velocidad del carro sobre rastrojo, entre los surcos ya cosechados
+# (politica.velocidad_por_suelo): si falta, va por el rastrojo a la misma velocidad que por el camino.
+CAMPOS_OPCIONALES: dict[str, dict[str, tuple[int, ...]]] = {
+    "carro": {"velocidad_rastrojo_vacio": u.VELOCIDAD, "velocidad_rastrojo_cargado": u.VELOCIDAD},
+}
 
 
 @dataclass(frozen=True)
@@ -71,12 +76,12 @@ def cargar_ficha(ruta: str | Path, fuentes: dict[str, dict] | None = None) -> Fi
     tipo = datos.get("tipo")
     if tipo not in CAMPOS:
         raise ValueError(f"{ruta.name}: tipo {tipo!r}; se esperaba uno de {sorted(CAMPOS)}")
-    esperados = CAMPOS[tipo]
+    esperados = {**CAMPOS[tipo], **CAMPOS_OPCIONALES.get(tipo, {})}
     campos = {k: v for k, v in datos.items() if k not in ("tipo", "modelo")}
     desconocidos = set(campos) - set(esperados)
     if desconocidos:
         raise ValueError(f"{ruta.name}: campos desconocidos {sorted(desconocidos)}")
-    faltan = set(esperados) - set(campos)
+    faltan = set(CAMPOS[tipo]) - set(campos)
     if faltan:
         raise ValueError(f"{ruta.name}: faltan {sorted(faltan)}")
     si, origen, texto = {}, {}, {}
@@ -158,6 +163,11 @@ MODOS = {
     "cosechadora": {"cosecha": "velocidad_cosecha", "traslado": "velocidad_traslado", "vuelta": "velocidad_vuelta"},
     "carro": {"vacio": "velocidad_vacio", "cargado": "velocidad_cargado"},
 }
+# modo sobre rastrojo -> (campo opcional de la ficha, campo de siempre que se usa si falta)
+MODOS_RASTROJO = {
+    "carro": {"vacio_rastrojo": ("velocidad_rastrojo_vacio", "velocidad_vacio"),
+              "cargado_rastrojo": ("velocidad_rastrojo_cargado", "velocidad_cargado")},
+}
 CLAVES_REAL = {"segundos_por_tick", "horizonte_s", "jornada_max_s", "cosechadora", "carro", "cultivo"}
 OPCIONALES_REAL = {"factores"}
 
@@ -202,6 +212,10 @@ def resolver_real(real: dict, tamano_celda_m: float) -> dict:
     f = flota(fichas["cosechadora"], fichas["carro"], fichas["cultivo"])
     k = {rol: {modo: ticks_por_celda(fichas[rol].si[campo], tamano_celda_m, dt) for modo, campo in modos.items()}
          for rol, modos in MODOS.items()}
+    for rol, modos in MODOS_RASTROJO.items():
+        for modo, (campo, respaldo) in modos.items():
+            si = fichas[rol].si
+            k[rol][modo] = ticks_por_celda(si.get(campo, si[respaldo]), tamano_celda_m, dt)
     co, ca = fichas["cosechadora"].si, fichas["carro"].si
     citadas = sorted({o["fuente"] for fi in fichas.values() for o in fi.origen.values() if "fuente" in o})
     return {

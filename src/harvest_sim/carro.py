@@ -47,6 +47,12 @@ def _horizonte(mundo) -> int:
 
 # Desplazamiento (dx, dy) del último movimiento -> orientación. y crece hacia abajo: N es y - 1.
 ORIENTACION: dict[Celda, str] = {(0, -1): "N", (1, 0): "E", (0, 1): "S", (-1, 0): "O"}
+# Descarga en marcha: celdas de tramo recto que le deben quedar a la cosechadora desde la cita para que valga la pena
+# ponerse a su lado (en la cabecera los tramos rectos son cortos: el borde del lote va en escalera)
+TRAMO_MINIMO_EN_MARCHA = 3
+# Descarga en marcha: dónde puede ir el carro respecto a la cosechadora (sus 8 vecinas; las de delante y detrás de
+# su paso se descartan en cada paso)
+_DESFASES: tuple[Celda, ...] = ((0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1))
 
 # Tipos de mensaje (README del equipo §3.3). Se comparan por su texto para no depender de
 # que el enum del buzón ya los tenga (lo agrega Emilio en mensajes.py).
@@ -668,7 +674,10 @@ class Carro:
         reservas = self._reservas_de_otros(tick, mundo)
         ruta = self._planear(tick - 1, mundo, bloqueadas, reservas)
         vigente = self._plan_vigente(tick, mundo, bloqueadas, reservas)
-        if vigente is not None and (ruta is None or ruta[-1][1] >= vigente[-1][1]):
+        # Con hileras, si ya giró 90° en su celda para salir hacia un lado, sale hacia ese lado: cambiar de plan ahí
+        # era girar otros 90° en el sitio, una media vuelta sin curva
+        girado = getattr(mundo, "hileras", False) and self.orientacion != getattr(self, "_rumbo_llegada", self.orientacion)
+        if vigente is not None and (ruta is None or ruta[-1][1] >= vigente[-1][1] or girado):
             ruta = vigente
         espacial = rutas.bfs(self.posicion, self._destino, mundo.ancho, mundo.alto, bloqueadas)
         if ruta is None:
@@ -686,8 +695,10 @@ class Carro:
         celda, _ = ruta[0]
         self._guardar_plan(ruta[1:])
         if getattr(mundo, "hileras", False):
+            antes = self.orientacion
             self.orientacion, self._giro = rutas.progreso_de_giro(
                 self.posicion, self.orientacion, ruta, *mundo.costos_de_giro(carro=True), getattr(self, "_giro", None))
+            rutas.anunciar_media_vuelta(self, antes, mundo, carro=True)
         if celda != self.posicion:
             self._mover_a(celda)
         return self.posicion == self._destino
@@ -735,9 +746,11 @@ class Carro:
         """
         planear = getattr(mundo, "planear_con_rumbo", None)
         if callable(planear):  # con hileras, A* con rumbo; sin hileras, el BFS de siempre
+            costo_paso, paso_minimo = self._costo_de_paso(mundo)
             return planear(self.posicion, self.orientacion, self._destino, desde_tick, bloqueadas, reservas,
                            _horizonte(mundo) + 1, self._permanencia(mundo), carro=True,
-                           ticks_por_paso=self._k(mundo), ya_esperado=max(0, desde_tick - getattr(self, "_llegada_tick", 0)))
+                           ticks_por_paso=self._k(mundo), ya_esperado=max(0, desde_tick - getattr(self, "_llegada_tick", 0)),
+                           costo_paso=costo_paso, paso_minimo=paso_minimo)
         return rutas.bfs_tiempo(
             self.posicion, self._destino, desde_tick, mundo.ancho, mundo.alto,
             bloqueadas, reservas, _horizonte(mundo) + 1, self._permanencia(mundo),
@@ -747,6 +760,18 @@ class Carro:
         """G realista (R2): ticks por celda (cargado si lleva grano, vacío si no); 1 sin `real`."""
         ticks = getattr(mundo, "ticks_por_celda", None)
         return ticks(self.agent_id, "cargado" if self.carga > 0 else "vacio") if callable(ticks) else 1
+
+    def _costo_de_paso(self, mundo: Mundo):
+        """(costo_paso, paso_minimo) del A* según el suelo (mundo.costo_de_paso); (None, None) si no aplica."""
+        costo = getattr(mundo, "costo_de_paso", None)
+        return costo(self.agent_id, "cargado" if self.carga > 0 else "vacio") if callable(costo) else (None, None)
+
+    def _k_hacia(self, mundo: Mundo, hacia: Celda) -> int:
+        """Ticks de avanzar a la vecina `hacia` según el suelo (mundo.ticks_de_paso); sin eso, `_k`."""
+        ticks = getattr(mundo, "ticks_de_paso", None)
+        if not callable(ticks):
+            return self._k(mundo)
+        return ticks(self.agent_id, "cargado" if self.carga > 0 else "vacio", self.posicion, hacia)
 
     def _permanencia(self, mundo: Mundo) -> int | None:
         """Cuánto se queda en el destino: en la bodega, lo que dura la descarga (después se va,
@@ -859,13 +884,15 @@ class Carro:
                   if c not in ocupadas and c not in bloqueadas and (c, tick) not in de_otros]
         if not libres:
             return
-        if tick - getattr(self, "_llegada_tick", 0) < self._k(mundo):
-            return  # G realista (R2): todavía no termina de cruzar su celda; se hace a un lado al siguiente tick
         horizonte = range(tick, tick + _horizonte(mundo) + 2)
         # Primero una vecina que nadie usa en todo el horizonte (un hueco a un lado del camino),
         # luego una libre también el tick siguiente; en empate, el orden N, E, S, O.
         mejor = min(libres, key=lambda c: (any((c, t) in de_otros for t in horizonte),
                                            (c, tick + 1) in de_otros))
+        if tick - getattr(self, "_llegada_tick", 0) < self._k_hacia(mundo, mejor):
+            # G realista (R2): todavía no termina de cruzar hacia esa vecina (según su suelo); se hace a un lado
+            # en un tick siguiente
+            return
         self._mover_a(mejor)
         self._guardar_plan([])
 
@@ -971,6 +998,8 @@ class Carro:
             raise ValueError(f"{self.agent_id}: movimiento no válido de {self.posicion} a {celda}")
         self.orientacion = ORIENTACION[delta]
         self.posicion = celda
+        self._rumbo_llegada = self.orientacion  # para no voltearse en su celda con dos giros de 90° seguidos
+        self._volteo = None
 
     # ---------------------------------------------------------- auxiliares
 
@@ -1004,24 +1033,25 @@ class Carro:
         """H6, descarga en marcha (como Machine Sync o Raven Cart Automation). Devuelve True si ya decidió qué hacer
         este tick; False = el comportamiento de siempre (transferencia detenida).
 
-        - Si la cosechadora cosecha una pasada, el carro busca una «cita» en el lateral: la primera celda de rastrojo
-          junto a la pasada, más adelante de ella, a la que llegue antes que ella. Ahí espera apuntando como ella.
-        - Cuando ella llega a su altura, pasa a RECIBIENDO_EN_MARCHA: cada tick ella le pasa grano y avanza, y el
-          carro avanza a su lado. Si pierde el paso (fin de pasada, el lateral en pie o algo enfrente), vuelve a
-          la transferencia de siempre."""
+        - El carro busca una «cita»: una celda de rastrojo o camino junto a lo que ella va a cosechar de corrido (en
+          una pasada o en la cabecera), a un lado o en diagonal pero nunca delante ni detrás de su paso, desde la
+          que pueda acompañarla al menos TRAMO_MINIMO_EN_MARCHA celdas y a la que llegue antes que ella. Ahí la
+          espera apuntando como ella.
+        - Cuando ella pasa junto a la cita, el carro queda RECIBIENDO_EN_MARCHA con ese desfase y copia cada paso
+          que ella da: así la acompaña en línea recta, en las esquinas y en la escalera de un borde en diagonal.
+          Cada tick ella le pasa grano. Si el carro pierde el paso (la celda que le toca está en pie, ocupada o ella
+          da la vuelta), vuelve a buscar cita o a la transferencia de siempre."""
         recibiendo = self.estado == EstadoCarro.RECIBIENDO_EN_MARCHA
         if (mundo.estado_de(cosechadora) not in ("COSECHANDO", "YENDO_A_CAMPO")
                 or not mundo.espera_descarga_de(cosechadora, self.agent_id)):
             if recibiendo:
                 self.estado = EstadoCarro.YENDO_A_COSECHADORA
             return False
-        pasada = mundo.pasada_restante(cosechadora)
-        if pasada is None and recibiendo:
-            self.estado = EstadoCarro.YENDO_A_COSECHADORA  # ella terminó la pasada: busca cita en la siguiente
-            recibiendo = False
-        rumbo = pasada[0] if pasada else mundo.proximas_pasadas(cosechadora)[0][0] if mundo.proximas_pasadas(cosechadora) else "E"
-        hx, hy = mundo.posicion(cosechadora)
-        dx = 1 if rumbo == "E" else -1
+        h = mundo.posicion(cosechadora)
+        tramos = mundo.tramos_por_delante(cosechadora)
+        cosechando = mundo.estado_de(cosechadora) == "COSECHANDO"
+        # lo que va cosechando de corrido desde donde está (si lo hay)
+        actual = tramos[0][0] if tramos and tramos[0][1] == 1 and cosechando else None
         prohibidas = (self._bloqueadas(mundo) | self._obstaculos(mundo) | {mundo.bodega}
                       | mundo.ocupadas(self.agent_id))
 
@@ -1035,43 +1065,115 @@ class Carro:
             return (0 <= celda[0] < mundo.ancho and 0 <= celda[1] < mundo.alto and celda not in prohibidas
                     and celda not in paso)
 
-        if pasada is not None and self.posicion in ((hx, hy - 1), (hx, hy + 1)):
-            # a su altura: recibe en marcha (la cosechadora transfiere al empezar su siguiente paso)
-            self.estado = EstadoCarro.RECIBIENDO_EN_MARCHA
-            self.orientacion = rumbo
-            self.objetivo = self._destino = self.posicion
-            self._plan = (None, [])
-            return True
+        def acompana(cadena: list[Celda], desde: int, desfase: Celda) -> int:
+            """Cuántas celdas seguidas de `cadena` (desde la `desde`) puede acompañarla con ese desfase: la celda que
+            le toca libre y nunca delante ni detrás de ella."""
+            n = 0
+            for i in range(desde, len(cadena)):
+                celda = (cadena[i][0] + desfase[0], cadena[i][1] + desfase[1])
+                if not lado_libre(celda) and celda != self.posicion:
+                    break
+                if i + 1 < len(cadena):
+                    p = (cadena[i + 1][0] - cadena[i][0], cadena[i + 1][1] - cadena[i][1])
+                    if desfase == p or desfase == (-p[0], -p[1]):
+                        break
+                n += 1
+            return n
+
         if recibiendo:
-            # ella ya avanzó este tick: el carro avanza a su lado si la celda está libre
-            ys = self.posicion[1]
-            junto = (hx, ys)
-            if self.posicion == (hx - dx, ys) and lado_libre(junto) and (junto, tick) not in mundo.reservas(
-                    excepto=self.agent_id):
-                self._mover_a(junto)
-                self.objetivo = self._destino = junto
+            # ella ya dio su paso este tick (actúa antes que los carros): el carro copia el paso para seguir junto
+            desfase = getattr(self, "_desfase", None)
+            objetivo = (h[0] + desfase[0], h[1] + desfase[1]) if desfase else None
+            siguiente = (actual[0][0] - h[0], actual[0][1] - h[1]) if actual else None
+            if (objetivo is not None and siguiente is not None
+                    and desfase != siguiente and desfase != (-siguiente[0], -siguiente[1])):
+                if self.posicion == objetivo:
+                    return True  # ella todavía cruza su celda: van juntos
+                if (abs(objetivo[0] - self.posicion[0]) + abs(objetivo[1] - self.posicion[1]) == 1
+                        and lado_libre(objetivo) and (objetivo, tick) not in mundo.reservas(excepto=self.agent_id)):
+                    self._mover_a(objetivo)
+                    self.objetivo = self._destino = objetivo
+                    self._plan = (None, [])
+                    return True
+            self.estado = EstadoCarro.YENDO_A_COSECHADORA  # perdió el paso: vuelve a buscar cita o a lo de siempre
+            self._desfase = None
+
+        if actual is not None:
+            # junto a ella justo antes de su paso: empieza a recibir si puede acompañarla
+            d = (self.posicion[0] - h[0], self.posicion[1] - h[1])
+            if max(abs(d[0]), abs(d[1])) == 1 and acompana([h] + actual, 0, d) >= 2:
+                rumbo = ORIENTACION[(actual[0][0] - h[0], actual[0][1] - h[1])]
+                if not self._apuntar(rumbo, tick, mundo):
+                    self.estado = EstadoCarro.ESPERANDO_TRANSFERENCIA  # dando la vuelta en K: la deja pasar
+                    return True
+                self.estado = EstadoCarro.RECIBIENDO_EN_MARCHA
+                self._desfase = d
+                self.objetivo = self._destino = self.posicion
                 self._plan = (None, [])
                 return True
-            self.estado = EstadoCarro.YENDO_A_COSECHADORA  # perdió el paso: vuelve a buscar cita o a lo de siempre
-        # cita: la primera celda de rastrojo junto a una pasada (la actual o la siguiente, después de la vuelta) a la
-        # que el carro llega antes que ella; la espera apuntando como ella va a pasar
+
+        # cita: la primera celda de lo que ella va a cosechar de corrido junto a la que el carro llega antes que ella
+        # y desde la que puede acompañarla; la espera apuntando como ella va a pasar
         dist = rutas.distancias(self.posicion, mundo.ancho, mundo.alto, prohibidas - {self.posicion})
-        for rumbo_pasada, celdas, llegada in mundo.proximas_pasadas(cosechadora):
-            for i, (cx, cy) in enumerate(celdas):
+        mejor = None
+        for cadena, llegada in tramos:
+            for i, celda in enumerate(cadena):
+                if len(cadena) - i < TRAMO_MINIMO_EN_MARCHA:
+                    break  # le queda muy poco de ese tramo: mejor esperarla en el siguiente
                 j = llegada + i
-                for ys in (cy - 1, cy + 1):
-                    cita = (cx, ys)
-                    if lado_libre(cita) and dist.get(cita, j) <= j - 1:
-                        if self.posicion == cita:
-                            self.estado = EstadoCarro.ESPERANDO_TRANSFERENCIA
-                            self.orientacion = rumbo_pasada
-                            self.objetivo = self._destino = cita
-                            self._plan = (None, [])
-                            return True
-                        self.estado = EstadoCarro.YENDO_A_COSECHADORA
-                        self.objetivo = self._destino = cita
-                        self._avanzar(tick, mundo)
-                        return True
+                for desfase in _DESFASES:
+                    cita = (celda[0] + desfase[0], celda[1] + desfase[1])
+                    if not (lado_libre(cita) or cita == self.posicion) or dist.get(cita, j) > j - 1:
+                        continue
+                    n = acompana(cadena, i, desfase)
+                    if n < TRAMO_MINIMO_EN_MARCHA:
+                        continue
+                    clave = (-n, abs(desfase[0]) + abs(desfase[1]), cita)  # más largo; de lado antes que en diagonal
+                    if mejor is None or clave < mejor[0]:
+                        sig = cadena[i + 1]
+                        mejor = (clave, cita, ORIENTACION[(sig[0] - celda[0], sig[1] - celda[1])])
+                if mejor is not None:
+                    break  # la primera celda del recorrido con cita posible
+            if mejor is not None:
+                break
+        if mejor is None:
+            return False
+        _, cita, rumbo = mejor
+        if self.posicion == cita:
+            self.estado = EstadoCarro.ESPERANDO_TRANSFERENCIA
+            self._apuntar(rumbo, tick, mundo)
+            self.objetivo = self._destino = cita
+            self._plan = (None, [])
+            return True
+        self.estado = EstadoCarro.YENDO_A_COSECHADORA
+        self.objetivo = self._destino = cita
+        self._avanzar(tick, mundo)
+        return True
+
+    def _apuntar(self, rumbo: str, tick: int, mundo: Mundo) -> bool:
+        """Deja el carro apuntando a `rumbo` en su celda (la cita de la descarga en marcha). Un giro de 90° es
+        inmediato, como en las esquinas; si apunta al revés da una vuelta en K: tarda la media vuelta de
+        `costos_de_giro` y su curva va al log para Unity (antes se volteaba en un tick, en el sitio). Devuelve True
+        cuando ya apunta a `rumbo`."""
+        if self.orientacion == rumbo:
+            self._volteo = None
+            return True
+        if rutas.opuesto(self.orientacion) != rumbo or not getattr(mundo, "hileras", False):
+            self.orientacion, self._volteo = rumbo, None
+            return True
+        necesarios = max(1, mundo.costos_de_giro(carro=True)[1])
+        volteo = getattr(self, "_volteo", None)
+        if volteo is None or volteo[0] != rumbo:
+            trayectoria = getattr(mundo, "trayectoria_vuelta_k", None)
+            if callable(trayectoria):
+                puntos = trayectoria(self.posicion, self.orientacion, carro=True)
+                if len(puntos) >= 2:
+                    mundo.registrar_trayectoria(self.agent_id, "vuelta", puntos, necesarios)
+            volteo = (rumbo, tick)
+        self._volteo = volteo
+        if tick - volteo[1] + 1 >= necesarios:
+            self.orientacion, self._volteo = rumbo, None
+            return True
         return False
 
     def _fuera_del_paso(self, mundo: Mundo, paso: set[Celda], prohibidas: set[Celda]) -> list[Celda]:

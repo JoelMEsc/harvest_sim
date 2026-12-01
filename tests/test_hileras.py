@@ -77,15 +77,15 @@ def _rect(x0, x1, y0, y1):
 def test_cabecera_de_un_rectangulo():
     celdas = _rect(0, 9, 0, 5)
     cab = cb.cabecera(celdas, 2)
-    # extremos de las hileras: x 0-1 y 8-9 en cada fila; orillas: filas 0 y 5
-    assert cab == {c for c in celdas if c[0] <= 1 or c[0] >= 8 or c[1] in (0, 5)}
+    # ancho constante k = 2 alrededor de todo el lote: x 0-1 y 8-9 (extremos de las hileras) y filas 0-1 y 4-5
+    assert cab == {c for c in celdas if c[0] <= 1 or c[0] >= 8 or c[1] <= 1 or c[1] >= 4}
     assert cb.celdas_de_cabecera(7.5, 12) == 2 and cb.celdas_de_cabecera(20, 12) == 4
 
 
 def test_pasadas_paralelas_a_las_hileras_y_cobertura_completa():
     celdas = _rect(0, 9, 0, 5)
     r = cb.cobertura(celdas, 2)
-    assert all(p.x0 == 2 and p.x1 == 7 for p in r.pasadas) and [p.y for p in r.pasadas] == [1, 2, 3, 4]
+    assert all(p.x0 == 2 and p.x1 == 7 for p in r.pasadas) and [p.y for p in r.pasadas] == [2, 3]
     cubiertas = r.cabecera | {c for p, _ in r.orden for c in p.celdas()}
     assert cubiertas == celdas and len(r.cabecera) + sum(p.largo for p in r.pasadas) == len(celdas)
     # boustrophedon: sentidos alternos y cada pasada empieza del lado donde terminó la anterior
@@ -94,10 +94,11 @@ def test_pasadas_paralelas_a_las_hileras_y_cobertura_completa():
 
 
 def test_un_obstaculo_parte_en_bloques_y_rodea_de_cabecera():
-    celdas = _rect(0, 19, 0, 7) - _rect(9, 10, 3, 4)
+    celdas = _rect(0, 19, 0, 13) - _rect(9, 10, 6, 7)
     r = cb.cobertura(celdas, 2)
     assert len(r.bloques) >= 3
-    assert {(8, 3), (11, 3), (9, 2), (9, 5)} <= r.cabecera  # alrededor del obstáculo
+    # alrededor del obstáculo, 2 celdas de ancho con esquinas
+    assert _rect(7, 12, 4, 9) - _rect(9, 10, 6, 7) <= r.cabecera
     assert r.cabecera | {c for p, _ in r.orden for c in p.celdas()} == celdas
 
 
@@ -176,7 +177,7 @@ from harvest_sim.mundo import Mundo  # noqa: E402
 def test_secuencia_alcanzable_rodea_un_obstaculo_sin_cruzar_cultivo():
     """Un lote con un obstáculo en medio: la cabecera del obstáculo es una isla que solo se alcanza cuando las
     pasadas llegan a ella. Cada celda se cosecha desde rastrojo o camino; cada pasada se entra de frente."""
-    celdas = _rect(0, 19, 0, 9) - _rect(9, 10, 4, 5)
+    celdas = _rect(0, 19, 0, 13) - _rect(9, 10, 6, 7)
     caminos = {(x, -1) for x in range(-1, 21)}
     r = cb.cobertura(celdas, 2)
     orden, entradas, sin_alcance = cb.secuencia_alcanzable(r, (0, -1), caminos)
@@ -190,7 +191,7 @@ def test_secuencia_alcanzable_rodea_un_obstaculo_sin_cruzar_cultivo():
             x, y = c
             assert {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} & (hecho | caminos), c
         hecho.add(c)
-    isla = {(8, 4), (11, 4), (9, 3), (9, 6)}
+    isla = {(8, 6), (11, 6), (9, 5), (9, 8)}
     assert isla <= r.cabecera and max(orden.index(c) for c in isla) > orden.index(r.orden[0][0].celdas(r.orden[0][1])[0])
 
 
@@ -303,9 +304,10 @@ def test_sin_hileras_el_mundo_sigue_con_bfs():
 
 
 def test_costos_de_giro(mundo_g_hileras):
-    # cosechadora: πR/2 = 11.8 m a 5 km/h ≈ 1.18 ticks → 1 extra; K = 4. Carro: R = 6 m a 10 km/h → 0 y 2
-    assert mundo_g_hileras.costos_de_giro() == (1, 4)
-    assert mundo_g_hileras.costos_de_giro(carro=True) == (0, 2)
+    # cosechadora: πR/2 = 11.8 m a 5 km/h ≈ 1.18 ticks → 1 extra; K = 3 cuartos de vuelta con su avance = 6.
+    # Carro: R = 6 m a 10 km/h → 0 y 3
+    assert mundo_g_hileras.costos_de_giro() == (1, 6)
+    assert mundo_g_hileras.costos_de_giro(carro=True) == (0, 3)
 
 
 def test_g_con_hileras_sin_vueltas_instantaneas(corrida_g_hileras):
@@ -329,7 +331,9 @@ def test_g_con_hileras_escribe_24(corrida_g_hileras):
     assert len(pasadas) == len(set(pasadas)) and not cab & set(pasadas)
     assert len(cab) + len(pasadas) == t["metricas"]["grano_esperado_total"]
     vueltas = [e for tk in t["ticks"] for e in tk["cambios"] if e["tipo"] == "TRAYECTORIA"]
-    assert vueltas and all(e["tramo"] == "vuelta" and 4 <= e["ticks"] <= 12 for e in vueltas)
+    assert vueltas and all(e["tramo"] == "vuelta" and e["ticks"] >= 1 for e in vueltas)
+    # las de las cosechadoras (vuelta de cabecera o vuelta en K): de 4 a 12 ticks
+    assert all(4 <= e["ticks"] <= 12 for e in vueltas if e["agente"].startswith("cosechadora"))
     assert t["metricas"]["entradas_de_lado"] == 0  # la cabecera no cuenta: ahí se corta de lado al abrir
 
 
@@ -437,8 +441,8 @@ def test_en_marcha_termina_valida_y_baja_el_ocio(corridas_en_marcha):
 
 
 def test_solo_recibe_en_marcha_al_lado_de_la_cosechadora(corridas_en_marcha):
-    """Cada vez que un carro recibe grano en RECIBIENDO_EN_MARCHA, venía a la altura de una cosechadora, en la
-    fila de al lado (sobre rastrojo), y ella siguió cosechando: nunca se detuvo a transferir."""
+    """Cada vez que un carro recibe grano en RECIBIENDO_EN_MARCHA, venía junto a una cosechadora (en una celda vecina,
+    a un lado o en diagonal: en la cabecera el borde va en escalera), y ella siguió cosechando: nunca se detuvo."""
     t = corridas_en_marcha[True]
     pos, estado, carga = {}, {}, {}
     recibidas = 0
@@ -457,8 +461,8 @@ def test_solo_recibe_en_marcha_al_lado_de_la_cosechadora(corridas_en_marcha):
             if antes_estado.get(a) == "RECIBIENDO_EN_MARCHA" and carga[a] > antes_carga.get(a, carga[a]):
                 recibidas += 1
                 cx, cy = antes_pos[a]
-                lado = [c for c in antes_pos if c.startswith("cosechadora") and antes_pos[c][0] == cx
-                        and abs(antes_pos[c][1] - cy) == 1]
+                lado = [c for c in antes_pos if c.startswith("cosechadora")
+                        and max(abs(antes_pos[c][0] - cx), abs(antes_pos[c][1] - cy)) == 1]
                 assert lado, f"tick {tick['tick']}: {a} recibió sin ir al lado de una cosechadora"
                 assert all(estado[c] == "COSECHANDO" for c in lado)
     assert recibidas > 0
