@@ -568,3 +568,33 @@ Formato por entrada:
 - **Hallazgo para F5:** en 100 ha, con jornada de 10 h y 0.2 %/día, el tiempo casi no cuesta. 1+1 pierde 0.4 t en 2 días, así que la flota mínima gana por poco (con cobro por hora y por ha). La flota más grande gana cuando el campo es grande (200 ha con 1+1 son 5 días), cuando la pérdida diaria es alta o cuando la jornada es corta. La sensibilidad de F5 tiene que mostrarlo.
 - **Alternativa considerada:** cobrar solo por días completos, como decía el plan; detener la simulación cada noche.
 - **Por qué se descartó:** los días completos dan costos absurdos en campos chicos; detener cada noche cambia mucho el simulador para un efecto pequeño (D3).
+
+## 2026-12-01 — Costos y flota F5: recomendación de flota
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F5).
+- **Decisión:** `datos/flota.py` y `tools/recomendar_flota.py`, con los cinco pasos de D5:
+  1. **Estimación rápida** de todas las flotas hasta 4+4, sin simular: el sistema va al ritmo más lento entre cosechadoras y carros.
+  2. **Candidatas:** la mejor estimada y sus vecinas (±1 cosechadora o carro), hasta 4.
+  3. **Simulación** de las candidatas con `anticipada_plus` y 3 seeds (decisión de F2).
+  4. **Ranking** por ganancia de la cosecha media, con diferencias pareadas por seed e IC 95 %. Si la diferencia contra una más barata no es significativa, se recomienda la más barata y se avisa el empate.
+  5. **Sensibilidad:** cada precio × 0.8 y × 1.2 sobre los mismos traces, sin volver a simular.
+- **Tres supuestos calibrados con simulaciones** (100 ha y 50 ha, `anticipada_plus`, seed 0):
+  - **Eficiencia de campo de la cosechadora, 0.76:** 25.1 t/h contra 32.8 teóricas con 1+1 en 100 ha.
+  - **Interferencia, −4 puntos por cada cosechadora extra:** 0.72 con 2+2 y 0.69 con 3+3. Sin ella todas las flotas gastaban las mismas horas-máquina y la estimación dejaba fuera a 1+1, que es la que más gana.
+  - **Eficiencia del carro, 0.39 de su ciclo ideal** (ir a la bodega, volver, recibir y descargar): en 6 corridas limitadas por carros, cada carro movió de 38 a 52 t/h, cuando el ciclo ideal daba de 103 a 125 t/h.
+  - Con los tres supuestos, la estimación acierta dentro de ±11 % en 12 corridas medidas y nunca se equivoca por más de un día (`tests/test_flota.py`).
+- **Resultados** (cobro por hora, ficha `mexico_2026`):
+
+  | Campo | Candidatas simuladas | Recomendada | Ganancia de la cosecha | Siguiente | Tiempo de cálculo (12 procesos) |
+  |---|---|---|---|---|---|
+  | 50 ha | 1+1, 2+2, 2+1, 3+1 | **1+1** (8.5 h, 1 día) | 990 264 ± 1 584 MXN | 2+2: −12 299 MXN (significativa) | 1 min 54 s |
+  | 100 ha | 1+1, 3+2, 1+2, 2+1 | **1+1** (17.8 h, 2 días) | 1 936 584 ± 2 037 MXN | 3+2: −52 650 MXN (significativa) | 5 min 32 s |
+
+  En los dos campos la recomendación no cambia con ningún precio ±20 %.
+- **Hallazgo (pendiente de decidir con Joel):** con cobro por hora y 0.2 %/día de pérdida, terminar antes casi no vale dinero. Una flota grande paga lo mismo en horas-máquina, más la interferencia y el tiempo ocioso, y solo se ahorra unas toneladas de pérdida. Por eso gana la flota mínima hasta 200 ha (1+1 en 200 ha son 5 días y ~2 t perdidas, unos 11 000 MXN). El plan suponía que el tiempo costaba más. Lo que haría que costara:
+  - un **plazo** (la ventana de cosecha antes de las lluvias o de la siguiente siembra);
+  - **pérdidas que crecen** con el retraso (Ohio State: el 90 % de la pérdida llega después de mediados de noviembre);
+  - una **renta mínima por día** (el maquilero mueve la máquina de un campo a otro).
+
+  Cualquiera de estos cambia el modelo económico, así que se decide antes de seguir.
+- **Alternativa considerada:** simular todas las flotas, sin estimación rápida; recomendar la de mayor ganancia aunque el empate no sea significativo.
+- **Por qué se descartó:** simular 16 flotas en 100 ha tomaría ~20 min; ante un empate, la más barata es la decisión prudente para el dueño.
