@@ -247,3 +247,11 @@
     - con 4.5 t/ha el ciclo completo deja pérdida (equilibrio en ~11.4 t/ha, como FIRA);
     - en 200 ha la estimación rápida se queda corta 14–21 %; sin plazo, 200 ha también recomienda 1+1 (5 días).
   - **RF completo.** Lo que sigue está en `docs/estado_y_pendientes.md` §4.
+- **2026-12-01, plan del selector de escenarios** (`docs/planes/plan_selector_escenarios.md`, propuesta):
+  - Lo pidió Joel: en Unity aparecen 12 escenarios con nombre interno y no se entiende cuál usar.
+  - Medido: tiempos y azar de cada escenario, y por qué los textos no pueden ir en los JSON de escenario (`cargar_config` rechaza llaves desconocidas y la configuración entra al trace).
+  - Revisión del plan en tres vueltas:
+    1. **Incoherencias:** el «(recomendado)» estaba en el título del catálogo y también lo agregaba Unity; ahora solo lo agrega Unity, por la bandera.
+    2. **Huecos:** faltaba exigir que el catálogo describa todas las estrategias y anotar cuándo se midieron las duraciones.
+    3. **Simulación a mano:** al elegir A, la semilla se desactiva y se manda 0; `Simulate` debe mandar el Id; `tiene_azar` de G real necesita leer la ficha del cultivo, porque el escenario crudo solo trae la ruta. Corregido.
+  - Joel decidió las tres preguntas, con la opción recomendada en cada una: se ven los 12 escenarios ordenados y etiquetados; al abrir Unity se ve G real local (regenerado); las estrategias llevan nombres simples, con el nombre interno en el tooltip.

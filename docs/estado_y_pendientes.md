@@ -95,6 +95,13 @@ Falta:
     - revisar el rendimiento de la ficha del cultivo (4.5 t/ha) contra el SIAP de la región; la prensa de Jalisco reporta 7–13 t/ha;
     - pérdidas que crecen con el retraso (la curva de Ohio State) y una renta mínima por día, si Joel lo pide; el plazo de cosecha ya está.
 
+### 4.1a Selector de escenarios claro en Unity
+
+En Unity aparecen los 12 escenarios con su nombre interno y no se entiende cuál usar. El plan, ya con las decisiones de Joel, es `docs/planes/plan_selector_escenarios.md`, con los pasos S1–S3:
+- un catálogo con títulos y descripciones que no entra al trace;
+- `/api/escenarios` con esos datos;
+- en Unity, títulos, grupos, la sección «ESCENARIO», la semilla según haya azar y G real al abrir.
+
 ### 4.1b Bot de Telegram y tiempo real (otra parte del equipo)
 
 Decisiones tomadas con Joel el 1 de diciembre (`docs/decisiones.md`). La guía para el bot es `docs/guia_bot_telegram.md`: sus fases 1 y 2 funcionan con las rutas que ya existen. El plan del servidor en tiempo real es `docs/planes/plan_tiempo_real.md`, con los pasos T0–T7; es la mejora M4, con una parte de M3.
