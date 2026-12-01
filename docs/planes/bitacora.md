@@ -203,3 +203,9 @@
   - Hallazgo: con 4.5 t/ha la utilidad del ciclo es negativa a los precios de noviembre de 2026.
   - Las fuentes que no abrían (Justia 403, OSU y AOL 404) se reemplazaron por el PDF de la Cámara de Diputados y otro artículo de OSU. El PDF de Iowa se leyó con `pdftotext`.
   - **Sigue F4:** `datos/finanzas.py` (costos, ingreso y ganancia desde el trace).
+- **2026-12-01, F4 (cuentas desde el trace):**
+  - `datos/finanzas.py` con tres modos de cobro; «hora» por defecto, porque los días completos daban costos absurdos en campos chicos.
+  - Se corrigió la doble resta de la pérdida por retraso que tenía el plan.
+  - En G real y en 100 ha el costo de cosechar y el punto de equilibrio cuadran con FIRA (`docs/decisiones.md`).
+  - Hallazgo: en 100 ha el tiempo casi no cuesta y gana la flota mínima.
+  - **Sigue F5:** recomendación de flota con estimación rápida, IC y sensibilidad.

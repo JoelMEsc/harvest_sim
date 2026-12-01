@@ -541,3 +541,30 @@ Formato por entrada:
 - **Hallazgo para F4:** con el rendimiento de El Pueblito (4.5 t/ha, supuesto de la ficha del cultivo), una hectárea rinde ~23 600 MXN y cuesta ~55 000 MXN producirla. La utilidad del ciclo sale negativa, como reporta la fuente («producir una hectárea cuesta hasta 60 mil pesos y no hay precio seguro»). La recomendación de flota compara la ganancia de la cosecha (ingreso − costos de cosechar), que no depende del costo de producción. La misma fuente da de 7 a 13 t/ha para Jalisco, y conviene revisar el rendimiento de la ficha del cultivo.
 - **Alternativa considerada:** usar tarifas de EE. UU. convertidas a pesos; la tarifa FIRA de Jalisco PV 2024 (3 075 MXN/ha).
 - **Por qué se descartó:** las tarifas de EE. UU. no reflejan el mercado mexicano (solo se usa su proporción carro/cosechadora); el documento de Jalisco 2024 no se pudo abrir y es dos años más viejo.
+
+## 2026-12-01 — Costos y flota F4: costos, ingreso y ganancia desde el trace
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F4).
+- **Decisión:** `datos/finanzas.py` calcula las cuentas en pesos a partir del trace (G realista, con `mundo.segundos_por_tick`) y de la ficha de precios. No toca la simulación, así que cambiar un precio no exige volver a simular.
+  - `toneladas_por_dia(trace, jornada_h)`: los kg de CELDA_COSECHADA agrupados por jornada.
+  - `economia(trace, precios, modo)`: días, renta, diésel, grano perdido por retraso, valor y ganancia de la cosecha, utilidad del ciclo, indicadores por ha y por t, punto de equilibrio y ocio por máquina.
+- **Tres modos de cobro de la renta:**
+  - **«hora» (por defecto):** n · horas / jornada · renta diaria. Mientras la máquina trabaja, equivale a la maquila por hectárea (la renta diaria se derivó de ella); si la flota sobra, el tiempo ocioso también se paga.
+  - **«dia»:** días completos.
+  - **«ha»:** la maquila tal como se cobra en México; no depende de la flota.
+  - **Por qué «hora» y no «dia»:** con días completos, un campo de 6 ha que se cosecha en 0.64 h pagaba un día entero por máquina (452 000 MXN contra 31 000 de la maquila).
+- **Corrección al plan:** el plan restaba la pérdida por retraso del ingreso y además la contaba como costo, así que la restaba dos veces. Ahora el valor de la cosecha son las toneladas entregadas × precio, y la pérdida es solo un costo.
+- **Valores (`anticipada_plus`, seed 0, cobro por hora):**
+
+  | Campo | Flota | Horas | Días | Costo de cosechar | Ganancia de la cosecha | Punto de equilibrio |
+  |---|---|---|---|---|---|---|
+  | G real (25.5 ha) | 1+1 | 5.4 | 1 | 4 787 MXN/ha | 479 891 MXN | 11.40 t/ha |
+  | G real | 2+2 | 2.8 | 1 | 4 960 MXN/ha | 475 457 MXN | 11.44 t/ha |
+  | 100 ha | 1+1 | 17.8 | 2 | 4 072 MXN/ha | 1 936 511 MXN | 11.27 t/ha |
+  | 100 ha | 2+2 | 9.5 | 1 | 4 324 MXN/ha | 1 911 526 MXN | 11.32 t/ha |
+  | 100 ha | 3+3 | 6.5 | 1 | 4 465 MXN/ha | 1 897 490 MXN | 11.34 t/ha |
+
+  - **Coinciden con las fuentes:** el costo de cosechar cae cerca de los 4 175 MXN/ha de FIRA, y el punto de equilibrio cerca de las 11.44 t/ha de FIRA para Sinaloa.
+  - **Utilidad del ciclo negativa:** −36 000 MXN/ha con las 4.5 t/ha de la ficha del cultivo, como ya se había anticipado en F3.
+- **Hallazgo para F5:** en 100 ha, con jornada de 10 h y 0.2 %/día, el tiempo casi no cuesta. 1+1 pierde 0.4 t en 2 días, así que la flota mínima gana por poco (con cobro por hora y por ha). La flota más grande gana cuando el campo es grande (200 ha con 1+1 son 5 días), cuando la pérdida diaria es alta o cuando la jornada es corta. La sensibilidad de F5 tiene que mostrarlo.
+- **Alternativa considerada:** cobrar solo por días completos, como decía el plan; detener la simulación cada noche.
+- **Por qué se descartó:** los días completos dan costos absurdos en campos chicos; detener cada noche cambia mucho el simulador para un efecto pequeño (D3).
