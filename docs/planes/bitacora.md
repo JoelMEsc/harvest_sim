@@ -197,3 +197,9 @@
   - **Decisión:** s = 3 seeds y hasta 4 candidatas.
   - Cómo se encontró cada atasco: una sonda que guarda el estado de cada agente por tick y se detiene tras N `BLOQUEO` seguidos; se compara con el código anterior en un `git worktree` aparte.
   - **Sigue F3:** ficha de precios con fuentes.
+- **2026-12-01, F3 (ficha de precios):**
+  - `config/precios/mexico_2026.json`: 12 datos, 7 de ellos con fuente verificada el mismo día (Ley Agraria, Profeco, FIRA, la encuesta de Iowa, Ohio State y prensa de Jalisco). Las rentas por día, la pérdida diaria, la jornada y el campo por defecto son supuestos.
+  - En México no hay tarifa publicada de renta por día de cosechadora ni de carro: se derivó de la tarifa por hectárea (`docs/decisiones.md`, 2026-12-01).
+  - Hallazgo: con 4.5 t/ha la utilidad del ciclo es negativa a los precios de noviembre de 2026.
+  - Las fuentes que no abrían (Justia 403, OSU y AOL 404) se reemplazaron por el PDF de la Cámara de Diputados y otro artículo de OSU. El PDF de Iowa se leyó con `pdftotext`.
+  - **Sigue F4:** `datos/finanzas.py` (costos, ingreso y ganancia desde el trace).
