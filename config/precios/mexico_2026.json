@@ -1,0 +1,52 @@
+{
+  "tipo": "precios",
+  "modelo": "Maíz de temporal en Jalisco, renta de cosechadora y carro con operador, noviembre de 2026",
+  "tarifa_cosecha": {
+    "valor": "4175 MXN/ha",
+    "fuente": "fira-sinaloa-oi-2026"
+  },
+  "proporcion_carro": {
+    "valor": "0.20",
+    "fuente": "iowa-custom-rates-2026"
+  },
+  "renta_cosechadora": {
+    "valor": "188000 MXN/día",
+    "supuesto": "La maquila se cobra por hectárea; por día equivale a tarifa_cosecha × lo que cosecha una cosechadora en una jornada: 4175 MXN/ha × 4.5 ha/h (G real con anticipada_plus, docs/resultados_g_real.md) × 10 h = 187 875 MXN/día. Incluye operador y diésel. Entra a la sensibilidad"
+  },
+  "renta_carro": {
+    "valor": "37800 MXN/día",
+    "supuesto": "renta_cosechadora × proporcion_carro (el carro de grano cuesta 0.20 de la cosechadora en la encuesta de Iowa 2026): 188 000 × 0.2009 = 37 760 MXN/día. En México no se encontró una tarifa publicada de tractor con carro de grano. Entra a la sensibilidad"
+  },
+  "renta_incluye_diesel": {
+    "valor": "1",
+    "supuesto": "La maquila de cosecha en México se cobra con operador y combustible (1 = sí, 0 = no); con 0, el diésel de la corrida se cobra aparte a precio_diesel"
+  },
+  "precio_diesel": {
+    "valor": "26.97 MXN/L",
+    "fuente": "profeco-diesel-2026-11"
+  },
+  "precio_maiz": {
+    "valor": "5242.85 MXN/t",
+    "fuente": "lasillarota-maiz-jalisco-2026-11"
+  },
+  "perdida_por_dia": {
+    "valor": "0.2 %/día",
+    "supuesto": "Pérdida de rendimiento en campo por cada día que se retrasa la cosecha (acame, caída de mazorca). Ohio State (fuente osu-cosecha-tardia): ~13 % entre octubre y diciembre, unos 60 días, es decir ~0.2 %/día de media, y ~0.37 %/día después de mediados de noviembre. El día 0 no pierde. Entra a la sensibilidad (0.1 a 0.4 %/día)"
+  },
+  "jornada": {
+    "valor": "10 h/día",
+    "supuesto": "Horas de cosecha por día en temporada (práctica común; con luz de día y el grano seco). Entra a la sensibilidad"
+  },
+  "costo_produccion": {
+    "valor": "55000 MXN/ha",
+    "fuente": "lasillarota-maiz-jalisco-2026-11"
+  },
+  "limite_area": {
+    "valor": "200 ha",
+    "fuente": "ley-agraria-117"
+  },
+  "area_por_defecto": {
+    "valor": "100 ha",
+    "supuesto": "Campo de ejemplo del plan RF (1 000 × 1 000 m). La superficie promedio por unidad de producción de maíz del Censo Agropecuario 2022 (INEGI) no se consultó; la mayoría de las unidades de temporal son mucho más chicas"
+  }
+}

@@ -517,3 +517,27 @@ Formato por entrada:
 - **Siguiente, si hace falta más velocidad** (perfil de 100 ha 2+2, 484 s con el perfilador): A* con rumbo 51 %, BFS espaciales 23 %, `clasificar_desvio` 20 % (casi todo su ruta en el tiempo). Opciones: no repetir el BFS espacial que `_avanzar_reservando` y `clasificar_desvio` calculan los dos; una heurística de distancia real en el A* (cambia los desempates, así que exige regenerar la regresión de G); M12 (Rust).
 - **Alternativa considerada:** adelantar M12 (Rust) sin perfilar; ensanchar a dos carriles el camino del campo generado.
 - **Por qué se descartó:** el perfil mostró que en Python había más de la mitad del tiempo por ganar sin cambiar resultados; un camino más ancho no resolvía los pasillos de rastrojo dentro del lote ni la bodega con una sola entrada.
+
+## 2026-12-01 — Costos y flota F3: ficha de precios con fuentes
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F3).
+- **Decisión:** `config/precios/mexico_2026.json`, una ficha de tipo `precios` con el mismo formato de origen que las fichas de máquinas: cada dato lleva `fuente` (en `config/fuentes.json`, abierta y leída el 2026-12-01) o `supuesto` (con su porqué). `fichas.cargar_precios` la devuelve en las unidades del dueño (MXN/día, MXN/L, MXN/t, MXN/ha, h, ha). `unidades` suma el peso mexicano (MXN) como quinta dimensión, más `día` y `%`.
+- **Valores y origen:**
+
+  | Dato | Valor | Origen |
+  |---|---|---|
+  | Límite del campo | 200 ha | Ley Agraria art. 117 (DOF 14-11-2025): 100 ha de riego, y 1 de riego = 2 de temporal |
+  | Diésel | 26.97 MXN/L | Profeco, promedio nacional al 13 nov 2026 |
+  | Maíz al productor | 5 242.85 MXN/t | Jalisco, facturas del 28 oct 2026. El apoyo de 950 MXN/t (PV 2026) no se suma |
+  | Costo de producción | 55 000 MXN/ha | Jalisco: de 50 000 a 60 000 MXN/ha (nov 2026) |
+  | Tarifa de cosecha | 4 175 MXN/ha | FIRA Agrocostos, Sinaloa O-I 2026/27 (nov 2026); es la cifra FIRA más reciente encontrada |
+  | Carro / cosechadora | 0.20 | Encuesta de tarifas de Iowa 2026: carro de grano 9.25 USD/acre, cosechar maíz 46.05 |
+  | Renta de cosechadora | 188 000 MXN/día | Supuesto: 4 175 MXN/ha × 4.5 ha/h (G real) × 10 h |
+  | Renta de carro | 37 800 MXN/día | Supuesto: 0.20 × la cosechadora |
+  | Pérdida por día de retraso | 0.2 %/día | Supuesto: ~13 % entre octubre y diciembre en Ohio State (8 experimentos) |
+  | Jornada | 10 h/día | Supuesto |
+  | Campo por defecto | 100 ha | Supuesto (el ejemplo del plan); el Censo Agropecuario no se consultó |
+
+- **Por qué una renta por día y no por hectárea:** en México la maquila se cobra por hectárea, y con ese cobro el costo de cosechar no depende de la flota: más máquinas siempre ganarían, porque terminan antes y pierden menos grano. Por eso la renta por día se deriva de la tarifa por hectárea a la capacidad de una jornada. El supuesto es el de quien renta las máquinas: le pagan por tenerlas ocupadas, trabajen o esperen. Es el dato más incierto y entra a la sensibilidad. F4 puede ofrecer los dos modos de cobro.
+- **Hallazgo para F4:** con el rendimiento de El Pueblito (4.5 t/ha, supuesto de la ficha del cultivo), una hectárea rinde ~23 600 MXN y cuesta ~55 000 MXN producirla. La utilidad del ciclo sale negativa, como reporta la fuente («producir una hectárea cuesta hasta 60 mil pesos y no hay precio seguro»). La recomendación de flota compara la ganancia de la cosecha (ingreso − costos de cosechar), que no depende del costo de producción. La misma fuente da de 7 a 13 t/ha para Jalisco, y conviene revisar el rendimiento de la ficha del cultivo.
+- **Alternativa considerada:** usar tarifas de EE. UU. convertidas a pesos; la tarifa FIRA de Jalisco PV 2024 (3 075 MXN/ha).
+- **Por qué se descartó:** las tarifas de EE. UU. no reflejan el mercado mexicano (solo se usa su proporción carro/cosechadora); el documento de Jalisco 2024 no se pudo abrir y es dos años más viejo.

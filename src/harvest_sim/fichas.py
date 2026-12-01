@@ -38,6 +38,14 @@ CAMPOS: dict[str, dict[str, tuple[int, ...]]] = {
         "peso_bushel": u.MASA, "volumen_bushel": u.VOLUMEN, "rendimiento": u.MASA_POR_AREA,
         "cv_rendimiento": u.ADIMENSIONAL, "densidad_diesel": u.MASA_POR_VOLUMEN, "longitud_correlacion": u.LONGITUD,
     },
+    # Plan de costos y flota, F3: lo que cuesta y lo que paga la cosecha (config/precios/*.json)
+    "precios": {
+        "tarifa_cosecha": u.DINERO_POR_AREA, "proporcion_carro": u.ADIMENSIONAL,
+        "renta_cosechadora": u.DINERO_POR_TIEMPO, "renta_carro": u.DINERO_POR_TIEMPO,
+        "renta_incluye_diesel": u.ADIMENSIONAL, "precio_diesel": u.DINERO_POR_VOLUMEN, "precio_maiz": u.DINERO_POR_MASA,
+        "perdida_por_dia": u.POR_TIEMPO, "jornada": u.ADIMENSIONAL, "costo_produccion": u.DINERO_POR_AREA,
+        "limite_area": u.AREA, "area_por_defecto": u.AREA,
+    },
 }
 
 
@@ -274,3 +282,49 @@ def _aplicar_factores(fichas: dict[str, Ficha], factores: dict) -> dict[str, Fic
             texto[campo] = f"{texto[campo]} × {factor}"
         nuevas[rol] = Ficha(tipo=ficha.tipo, modelo=ficha.modelo, si=si, origen=origen, texto=texto)
     return nuevas
+
+
+# ------------------------------------------------------------------ F3: precios
+
+DIA_S = 86400.0
+
+
+def cargar_precios(ruta: str | Path = "precios/mexico_2026.json", fuentes: dict[str, dict] | None = None) -> dict:
+    """Ficha de precios (plan de costos y flota, F3) en las unidades del dueño: MXN/día, MXN/L, MXN/t, MXN/ha, h y
+    ha; la pérdida como fracción por día. Además el origen de cada dato (`origen`) y el texto de la ficha (`texto`)
+    para los reportes. Falla si la ficha no es de precios o si `renta_incluye_diesel` no es 0 o 1."""
+    ficha = cargar_ficha(ruta, fuentes)
+    if ficha.tipo != "precios":
+        raise ValueError(f"{Path(ruta).name}: tipo {ficha.tipo!r}; se esperaba 'precios'")
+    si = ficha.si
+    if si["renta_incluye_diesel"] not in (0.0, 1.0):
+        raise ValueError(f"{Path(ruta).name}: renta_incluye_diesel debe ser 0 o 1")
+    for campo in ("tarifa_cosecha", "renta_cosechadora", "renta_carro", "precio_diesel", "precio_maiz", "jornada",
+                  "limite_area", "area_por_defecto"):
+        if si[campo] <= 0:
+            raise ValueError(f"{Path(ruta).name}: {campo} debe ser positivo")
+    if not 0 <= si["perdida_por_dia"] * DIA_S < 1:
+        raise ValueError(f"{Path(ruta).name}: perdida_por_dia debe estar entre 0 y 100 %/día")
+    if not 0 < si["jornada"] <= 1:
+        raise ValueError(f"{Path(ruta).name}: jornada debe estar entre 0 y 24 h/día")
+    if si["area_por_defecto"] > si["limite_area"]:
+        raise ValueError(f"{Path(ruta).name}: area_por_defecto pasa del límite")
+    def r(x: float) -> float:
+        return round(x, 6)  # quita el ruido de las conversiones (187999.99999999997 -> 188000.0)
+    return {
+        "modelo": ficha.modelo,
+        "tarifa_cosecha_ha": r(si["tarifa_cosecha"] * 1e4),
+        "proporcion_carro": r(si["proporcion_carro"]),
+        "renta_cosechadora_dia": r(si["renta_cosechadora"] * DIA_S),
+        "renta_carro_dia": r(si["renta_carro"] * DIA_S),
+        "renta_incluye_diesel": si["renta_incluye_diesel"] == 1.0,
+        "precio_diesel_l": r(si["precio_diesel"] * 1e-3),
+        "precio_maiz_t": r(si["precio_maiz"] * 1e3),
+        "perdida_por_dia": r(si["perdida_por_dia"] * DIA_S),
+        "jornada_h": r(si["jornada"] * 24),
+        "costo_produccion_ha": r(si["costo_produccion"] * 1e4),
+        "limite_ha": r(si["limite_area"] / 1e4),
+        "area_por_defecto_ha": r(si["area_por_defecto"] / 1e4),
+        "origen": ficha.origen,
+        "texto": ficha.texto,
+    }
