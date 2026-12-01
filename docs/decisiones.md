@@ -620,3 +620,25 @@ Formato por entrada:
 - **Por qué un plazo duro y no pérdidas crecientes:** es como decide el dueño («solo tengo la máquina 2 días»), no depende de una curva agronómica incierta y se explica en una línea. Las pérdidas por retraso (0.2 %/día) siguen contando dentro del plazo.
 - **Alternativa considerada:** pérdidas crecientes con el retraso (la curva de Ohio State); renta mínima por día.
 - **Por qué se descartó por ahora:** cualquiera de las dos se puede sumar después; el plazo resuelve el caso que planteó Joel.
+
+## 2026-12-01 — Costos y flota F6: el servidor recibe el campo, la economía y la recomendación
+- **Estado:** DECIDIDO (plan `docs/planes/plan_finanzas_flota.md`, F6).
+- **Decisión** (`servidor.py`):
+  - **`POST /api/simulaciones`** acepta `{"campo": {"largo_m", "ancho_m"}, "cosechadoras", "carros", "seed", "estrategia"}`: G realista sobre el campo generado (F1), con `anticipada_plus` si no se pide otra.
+  - **`POST /api/economia`** recibe el mismo cuerpo más `modo` y devuelve `datos.finanzas.economia` de esa corrida, que sale de la caché sin volver a simular. **Va en una ruta aparte y no dentro del trace:** el trace sigue siendo el contrato y no lleva campos nuevos.
+  - **`GET /api/campos/limites`:**
+    - lado mínimo de 60 m;
+    - el límite (200 ha) y el valor por defecto (100 ha) de la ficha de precios;
+    - hasta 4 cosechadoras y 4 carros, que son las 8 bases del patio;
+    - plazo máximo de 30 días;
+    - jornada y modos de cobro.
+  - **`POST /api/recomendaciones`** (202, devuelve el `id`) y **`GET /api/recomendaciones/{id}`**:
+    - estado: `en_fila`, `corriendo`, `terminada` o `error`;
+    - avance (corridas hechas de cuántas), lugar en la fila y, al terminar, el resultado de `datos.flota.recomendar` (con plazo).
+- **Una sola recomendación a la vez:** un único hilo trabajador atiende una cola en el orden de llegada, porque cada recomendación ya usa todos los núcleos menos uno. Las recomendaciones viven en memoria y se pierden si el servidor se reinicia.
+- **`spawn` en el pool de procesos de `datos.flota.simular`:** el servidor lo llama desde un hilo, y hacer `fork` de un proceso con hilos puede trabarse.
+- **Verificado:**
+  - con uvicorn real: una recomendación de 6 ha con plazo de 1 día pasa de `en_fila` a `terminada` con su avance (4/4);
+  - pruebas en `tests/test_servidor.py`: límites, campo generado e inválido, economía con la simulación real, fila en orden, avance, error y 404.
+- **Alternativa considerada:** meter la economía dentro del trace; un hilo por recomendación.
+- **Por qué se descartó:** la economía depende de precios que cambian, no de la simulación; con un hilo por recomendación esperando un mismo candado, no se respeta el orden de llegada.

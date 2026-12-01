@@ -14,11 +14,11 @@
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
-| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`, con el plazo de cosecha decidido con Joel) hechos; **sigue F6** (servidor: campo, plazo y recomendación en segundo plano) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
+| **Recomendación de flota por ganancia neta (RF), prioridad** | **En curso.** F1 (campo generado y reparto balanceado, #53), F2 (tiempo de cálculo: rutas más rápidas y tres atascos de carros corregidos, #54) F3 (ficha de precios con fuentes, #55), F4 (costos, ingreso y ganancia desde el trace, #56) y F5 (`tools/recomendar_flota.py`, con el plazo de cosecha decidido con Joel) y F6 (servidor: campo, economía y recomendación en segundo plano) hechos; **sigue F7** (dashboard) | `docs/planes/plan_finanzas_flota.md`; bitácora y `docs/decisiones.md` (2026-12-01) |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR del plazo de cosecha, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR de F6, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
 - **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #14, G realista). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
@@ -50,7 +50,7 @@ El trace también trae `tiempo_ocioso_cosechadora`, que es el promedio por cosec
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .     # incluye shapely, pyproj y rasterio (mapa y relieve)
-pytest                                                   # 947 pruebas
+pytest                                                   # 957 pruebas
 bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~3 min con 24 núcleos)
 ```
 
