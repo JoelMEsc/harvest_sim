@@ -25,7 +25,7 @@ La simulación está escrita en Python y produce un log por corrida (`trace.json
 > - G con incertidumbre.
 > - G realista (máquinas reales, trace 2.5) y recomendación de flota por ganancia neta con plazo (RF, F1–F9).
 >
-> Hay 965 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
+> Hay 996 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
 
 ---
 
@@ -325,7 +325,7 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 ## Pruebas y CI
 
 ```bash
-pytest                                                    # 965 pruebas
+pytest                                                    # 996 pruebas
 pytest tests/test_integracion.py                          # corridas completas de A–F (y D, E, F con las 4 estrategias)
 pytest tests/test_terreno_integracion.py                  # G completo: R10, R12, R13 y compactación del suelo
 python tools/verificar_terreno.py                         # G × 4 estrategias × 20 seeds (~3 min), revisado desde el trace
@@ -394,6 +394,8 @@ runs/                    salidas de las corridas (no se versionan)
 |---|---|
 | [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md) | **Para continuar:** dónde quedó todo, cómo correrlo, forma de trabajo y pendientes en orden (M2–M12, propuestas de la retro, limitaciones) |
 | [`docs/planes/`](docs/planes/) | Planes detallados (terreno, hileras, M1 en Unity, G realista, costos y flota, segunda entrega) y bitácora paso a paso |
+| [`docs/guia_bot_telegram.md`](docs/guia_bot_telegram.md) | Guía para construir el bot de Telegram que controla la simulación: qué ofrece el servidor, estructura, fases, seguridad y pruebas |
+| [`docs/planes/plan_tiempo_real.md`](docs/planes/plan_tiempo_real.md) | Plan de sesiones en tiempo real (M4): simulación por pasos, comandos, trace 2.6, WebSocket, bot y Unity |
 | [`docs/resultados_finanzas.md`](docs/resultados_finanzas.md) | Costos, ganancia y recomendación de flota por tamaño de campo y plazo; supuestos y limitaciones |
 | [`docs/temas_del_curso.md`](docs/temas_del_curso.md) | Cada tema del curso TC2008B (multiagentes y gráficas): dónde se usa, cómo y con qué resultado; lo que falta |
 | [`docs/resultados_hileras.md`](docs/resultados_hileras.md) | Hileras reales y rutas de la industria (Fields2Cover, Dubins, A* con rumbo): G por celdas contra G por hileras |

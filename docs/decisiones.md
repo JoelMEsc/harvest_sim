@@ -686,3 +686,21 @@ Formato por entrada:
 
 - **Alternativa considerada:** que Unity calcule la economía o la estimación; reconstruir todo el HUD con «Actualizar escena realista».
 - **Por qué se descartó:** Python es la única fuente de verdad; reconstruir el HUD reescribe la escena entera y la iluminación.
+
+## 2026-12-01 — Bot de Telegram y sesiones en tiempo real (M4): decisiones de diseño con Joel
+- **Estado:** DECIDIDO, todavía sin implementar.
+  - Guía del bot: `docs/guia_bot_telegram.md`.
+  - Plan del servidor: `docs/planes/plan_tiempo_real.md`.
+- **Contexto:** otra parte del equipo quiere agentes que hablen con el usuario por Telegram y controlen la simulación en tiempo real. Hoy el servidor solo entrega corridas terminadas y recomendaciones en segundo plano.
+- **Decisiones** (Joel eligió en cada caso la opción recomendada):
+  1. **El bot vive en la carpeta `bot/` de este repo,** con sus propias dependencias, sin tocar las del núcleo ni su CI. Alternativa descartada: un repo aparte, sin CI compartido y con cambios de API coordinados entre dos repos.
+  2. **Primero comandos, después un modelo de lenguaje como opción.** El modelo solo traduce lo que escribe el usuario a llamadas a la API y contesta con sus datos. Alternativas descartadas: el modelo desde el inicio (costo y riesgo de inventar números); solo comandos.
+  3. **El tiempo real va por WebSocket,** en los dos sentidos. Alternativas descartadas: consultas HTTP periódicas; Server-Sent Events (un solo sentido).
+  4. **Comandos:** pausar, reanudar, velocidad, cambiar estrategia e inyectar fallas. Agregar o quitar máquinas a mitad de la corrida queda para después.
+  5. **Varias sesiones a la vez, con un tope** (4 por defecto), cada una en su proceso.
+  6. **Los comandos que cambian el resultado se registran como eventos `COMANDO` en el trace,** en una versión que solo se escribe si hubo alguno (la 2.6, coordinada con `docs/planes/plan_eventos_nivel1.md`, o la 2.7 si los eventos ya publicaron la 2.6). Así la corrida se reproduce con la seed y los comandos. Pausar y la velocidad no se registran. Alternativa descartada: un log aparte del servidor, que deja la corrida sin poder reproducirse ni validarse.
+  7. **Unity en vivo en una segunda etapa,** con el contrato diseñado desde el inicio pensando en él.
+  8. **El modo en tiempo real sirve para todos los escenarios;** las pruebas y la demo empiezan con G real y un campo de 6 ha.
+- **Medido para el plan:** `anticipada_plus` corre a ~4 500 ticks/s en A, ~255 en G, ~180 en G real (1.44 s de campo por tick, después de #64) y ~120 en 100 ha. En G real cabe desde ×1 (tiempo real) hasta unas 250 veces más rápido.
+- **Coordinación con `docs/planes/plan_eventos_nivel1.md` (Oswaldo, 1 dic):** ese plan ya diseña las averías y los obstáculos nuevos (`DESCOMPUESTO`, `mundo.aplicar_evento`, `FALLA`) y deja como «nivel 2» meterlos en vivo. El plan de tiempo real es ese nivel 2: las averías y los obstáculos que pide el usuario usan `aplicar_evento`, no un mecanismo propio.
+- **Hecho ahora:** `.env` en `.gitignore`, para que el token del bot nunca se suba.
