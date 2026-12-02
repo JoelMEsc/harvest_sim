@@ -17,3 +17,7 @@ runs/*
 .env
 *.env
 !*.env.ejemplo
+
+# Firebase: caché del despliegue y credenciales de la cuenta de servicio (van en ~/.secrets)
+.firebase/
+*firebase-adminsdk*.json

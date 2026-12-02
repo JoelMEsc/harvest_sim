@@ -41,6 +41,7 @@ CATEGORIA = {
     "DECISION_DESPACHO": 2,
     "TRAYECTORIA": 2,
     "MENSAJE_ENVIADO": 3,
+    "COMANDO": -1,  # M4: va primero, porque se aplica al inicio del tick
 }
 
 # Campos obligatorios (y su tipo) de cada evento. `float` significa número (int o float, sin bool).
@@ -59,6 +60,9 @@ CAMPOS_EVENTO = {
     "MENSAJE_ENVIADO": {"id": int, "tipo_mensaje": str, "performativa": str, "de": str, "a": str,
                         "payload": dict, "entrega_en": int},
     "MENSAJE_ENTREGADO": {"id": int, "a": str},
+    # M4 (docs/planes/plan_tiempo_real.md, D3): un comando de una sesión en vivo que cambia el resultado
+    # (p. ej. la estrategia); se aplica al inicio del tick en que aparece. `origen`: bot, unity, dashboard o api.
+    "COMANDO": {"comando": str, "parametros": dict, "origen": str},
 }
 # Campos opcionales por evento (se validan si vienen). `CELDA_COSECHADA.cantidad` (2.2) es el grano obtenido en
 # esa celda; si falta, vale el rendimiento de `mundo.rendimiento` o `grano_por_celda`.
@@ -67,7 +71,12 @@ CAMPOS_EVENTO_OPCIONALES = {
     # Valores de la tabla en ese estado; falta si la tabla no lo conoce (decide el umbral de respaldo).
     "DECISION_DESPACHO": {"q": dict},
 }
-EVENTOS_DESDE = {"RECARGA": "2.2", "RESTRICCION": "2.2", "DECISION_DESPACHO": "2.2", "TRAYECTORIA": "2.4"}
+# COMANDO es opcional y no sube la versión (decisión del 2 dic 2026, ver docs/decisiones.md): un trace sin
+# comandos queda igual byte a byte, y uno con comandos conserva la versión de su escenario.
+EVENTOS_DESDE = {"RECARGA": "2.2", "RESTRICCION": "2.2", "DECISION_DESPACHO": "2.2", "TRAYECTORIA": "2.4",
+                 "COMANDO": "2.2"}
+COMANDOS = ("estrategia", "falla_mensajes")  # los que cambian el resultado y se registran
+ORIGENES_COMANDO = ("bot", "unity", "dashboard", "api")
 TRAMOS_TRAYECTORIA = ("vuelta",)
 # DECISION_DESPACHO: claves de `estado`, acciones y de dónde salió la decisión.
 CAMPOS_ESTADO_DESPACHO = ("tramo", "carros_libres", "distancia", "otra_pidio")

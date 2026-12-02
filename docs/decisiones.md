@@ -744,6 +744,16 @@ Formato por entrada:
   - **La calibración de la estimación** (0.76, 0.04 y 0.39) ahora se queda corta hasta 34 % en 200 ha. Con varias cosechadoras es optimista: no deja fuera flotas que alcanzan, solo gasta candidatas. Con una sola puede ser pesimista hasta 7 %. Recalibrarla cambia código y qué candidatas se simulan; queda como seguimiento en `docs/estado_y_pendientes.md` §4.1.
   - **El tiempo de cálculo** subió unas tres veces (200 ha: ~85 min). Queda como seguimiento; primero hay que medir qué parte de #64 lo explica.
 
+## 2026-12-02 — Tiempo real T0–T4 y dashboard web en Firebase
+- **Estado:** HECHO (rama `oswaldo/dashboard-tiempo-real`; plan `docs/planes/plan_tiempo_real.md`).
+- **T0:** `simulacion.Simulacion` avanza un tick con `paso()`. `ejecutar` la usa y da el mismo trace byte a byte: `test_regresion.py` y `test_regresion_g.py` pasan sin cambiar las huellas. La política se copia al crear la simulación, para que un comando no toque la config de quien llama.
+- **T1 (parcial):** comandos que cambian el resultado (`comandos.py`): `estrategia` (las 4 de coordinación; las aprendidas se rechazan) y `falla_mensajes` (retraso de mensajes, temporal con `ticks`). Se aplican al inicio del tick siguiente, quedan como evento `COMANDO` y en `config.comandos`, y `ejecutar(config, comandos=...)` repite la corrida con la misma huella. Las averías y los obstáculos (T2) siguen esperando a `plan_eventos_nivel1.md`.
+- **Versión del trace (D3), decidido aquí:** `COMANDO` **no sube la versión**. Es un evento opcional aceptado desde la 2.2, y un trace con comandos conserva la versión de su escenario. La 2.6 obligaría a traer los campos de la 2.5 (`segundos_por_tick`) en escenarios que no los tienen. Sin comandos nada cambia. Unity (`TraceLoader`) acepta el evento.
+- **T3–T4:** `sesiones.py` (un proceso por sesión con `spawn`, reloj, lotes de ticks a ~20 mensajes/s, tope `HARVEST_SESIONES_MAX`, cierre por inactividad, sincronía para el observador tardío) y las rutas `/api/sesiones…` y `WS /ws/sesiones/{id}` en `servidor.py`. Mensaje extra respecto al plan: `sincronia` (tick, agentes, celdas cosechadas y comandos al conectarse tarde).
+- **Dashboard web (`web/`):** Vite, React, TypeScript, Tailwind y shadcn, en Firebase Hosting (`harvest-db977`). Python es el único que escribe en Firestore (`publicar.py`, `tools/publicar_firestore.py`, `POST /api/publicar`), con una cuenta de servicio fuera del repo; el navegador solo lee. Lo que es en vivo (sesiones, simulador, recomendaciones) va directo al servidor local, con CORS para el dominio de Firebase y el encabezado de Private Network Access.
+- **Bot de Telegram:** sigue siendo de otra parte del equipo. La integración nueva es `POST /api/actividad` (con `X-Harvest-Token` si se define `HARVEST_BOT_TOKEN`), que el dashboard muestra en su página «Telegram». Detalle en `docs/guia_bot_telegram.md` §10.
+- **`/api/salud`:** `schema_version` se queda en "2.2" (Unity viejo la compara); se agregan `schema_version_max`, `schema_versiones`, `sesiones` y `firestore`.
+
 ## 2026-12-02 — Bot de Telegram (Fase 1): `python-telegram-bot` sobre la REST API existente
 - **Estado:** DECIDIDO e implementado en `bot/` (`docs/guia_bot_telegram.md`, Fase 1).
 - **Quién:** Ilan Narváez.
