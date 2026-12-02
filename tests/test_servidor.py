@@ -46,7 +46,14 @@ def cliente():
 def test_salud(cliente):
     c, _ = cliente
     r = c.get("/api/salud")
-    assert r.status_code == 200 and r.json() == {"estado": "ok", "schema_version": "2.2", "simulador": "personalizado"}
+    assert r.status_code == 200
+    d = r.json()
+    # lo que comparan los clientes viejos (Unity) no cambia
+    assert {k: d[k] for k in ("estado", "schema_version", "simulador")} == {
+        "estado": "ok", "schema_version": "2.2", "simulador": "personalizado"}
+    # campos nuevos del tiempo real y del dashboard
+    assert d["schema_version_max"] == d["schema_versiones"][-1] and "2.2" in d["schema_versiones"]
+    assert d["sesiones"] is True and isinstance(d["firestore"], bool)
 
 
 def test_lista_de_escenarios_y_estrategias(cliente):
