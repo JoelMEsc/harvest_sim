@@ -16,7 +16,7 @@ promedios se redondean a 4 decimales y, si son enteros, se dejan como enteros (2
 
 from __future__ import annotations
 
-from .campo import grano_esperado
+from .campo import celdas_de_campo, grano_esperado, tiene_mapa
 from .formato import (
     ACEPTACION,
     CARRO,
@@ -141,6 +141,14 @@ def calcular_metricas(fuente) -> dict:
       transferir).
     - costo: {"pesos", "terminos": {nombre: peso · valor}, "total"} y costo_total (J, especificación §11).
     - por_agente: {agent_id: {...}} con el detalle de cada agente (incluye ticks_por_estado y espera_por_ciclo).
+    Despacho aprendido (solo si el log trae eventos DECISION_DESPACHO; docs/especificacion_mejoras.md §M1):
+    - decisiones_despacho (total), pedidos_tabla (pidió porque la tabla lo prefería), pedidos_respaldo (pidió
+      por el umbral, en un estado que la tabla no conoce) y cliffs_despacho (la tolva se llenó sin carro).
+    Terreno real (solo si el mundo trae mapa, trace 2.3; docs/especificacion_terreno.md §13):
+    - metros_carro_camino, metros_carro_rastrojo, metros_carro_cultivo (totales de los carros) y
+      porcentaje_carro_rastrojo: compactación del suelo (ver `suelo_de_carros`).
+    - entradas_de_lado, pasos_sobre_cultivo, vueltas_instantaneas y eficiencia_campo: qué tan realista es el
+      movimiento de las cosechadoras respecto a las hileras (ver `movimiento_cosechadoras`).
     """
     linea = linea_de_tiempo(fuente)
     T = linea.num_ticks
@@ -159,6 +167,7 @@ def calcular_metricas(fuente) -> dict:
     propuestas = 0
     rechazos_por_motivo: dict[str, int] = {}
     ganados: dict[str, int] = {}
+    decisiones: dict[tuple[str, str], int] = {}  # (accion, origen) -> n (M1, DECISION_DESPACHO)
     for t in linea.ticks:
         for ev in linea.eventos[t]:
             if ev["tipo"] == "BLOQUEO":
@@ -166,6 +175,9 @@ def calcular_metricas(fuente) -> dict:
             elif ev["tipo"] == "RESTRICCION":
                 restricciones_por_agente[ev["agente"]] = restricciones_por_agente.get(ev["agente"], 0) + 1
                 restricciones_por_regla[ev["regla"]] = restricciones_por_regla.get(ev["regla"], 0) + 1
+            elif ev["tipo"] == "DECISION_DESPACHO":
+                par = (ev["accion"], ev["origen"])
+                decisiones[par] = decisiones.get(par, 0) + 1
             elif ev["tipo"] == "RECARGA":
                 recargado[ev["agente"]] = recargado.get(ev["agente"], 0) + ev["cantidad"]
                 recargas_por_agente[ev["agente"]] = recargas_por_agente.get(ev["agente"], 0) + 1
@@ -275,10 +287,164 @@ def calcular_metricas(fuente) -> dict:
         "rechazos_por_motivo": rechazos_por_motivo,
         "respuesta_promedio": _promedio(respuestas),
     }
+    if tiene_mapa(linea.mundo):
+        metricas.update(suelo_de_carros(linea))
+        metricas.update(movimiento_cosechadoras(linea))
+    metricas.update(descarga_en_marcha(linea))
+    metricas.update(unidades_reales(linea, metricas))
+    if decisiones:
+        metricas.update(
+            decisiones_despacho=sum(decisiones.values()),
+            pedidos_tabla=decisiones.get(("pedir", "tabla"), 0),
+            pedidos_respaldo=decisiones.get(("pedir", "umbral"), 0),
+            cliffs_despacho=decisiones.get(("pedir", "forzada"), 0),
+        )
     metricas["costo"] = costo_j(metricas, linea.config)
     metricas["costo_total"] = metricas["costo"]["total"]
     metricas["por_agente"] = por_agente
     return metricas
+
+
+def movimiento_cosechadoras(fuente) -> dict:
+    """Realismo del movimiento de las cosechadoras respecto a las hileras, desde el log
+    (plan de hileras y rutas, fase H0). Las hileras van a lo largo del eje x de la cuadrícula: con mapa, la
+    cuadrícula está girada con el rumbo de los surcos; sin mapa, es la convención de la serpentina.
+
+    - entradas_de_lado: la cosechadora entra de lado (cambia de y) a una celda y la cosecha en ese tick, o sea,
+      corta una hilera con el cabezal atravesado. Con hileras reales debe ser 0.
+    - pasos_sobre_cultivo: entra a una celda de campo todavía en pie y no la cosecha (la pisa). Debe ser 0.
+    - vueltas_instantaneas: invierte su rumbo (E↔O, N↔S) entre dos movimientos seguidos sin haberse detenido
+      al menos 2 ticks a dar la vuelta, o (con hileras) sin una curva en el log (TRAYECTORIA: la vuelta de
+      cabecera o la vuelta en K): una vuelta de 180° con radio 0. Debe ser 0. Con `real` la cosechadora siempre se queda k ticks en su
+      celda, así que solo la regla de los 2 ticks nunca contaba nada.
+    - eficiencia_campo: celdas cosechadas / ticks en que alguna cosechadora estuvo fuera de la base (en %).
+    """
+    linea = linea_de_tiempo(fuente)
+    campo = celdas_de_campo(linea.mundo)
+    # 2.4: en la cabecera se corta de lado al abrir el campo (está permitido); solo cuentan las pasadas
+    cabecera = {tuple(c) for c in linea.mundo.get("cabecera", [])}
+    cosechadoras = linea.ids(COSECHADORA)
+    cosechadas: set[tuple[int, int]] = set()
+    lado = pisadas = vueltas = activos = 0
+    rumbo_anterior: dict[str, str | None] = {a: None for a in cosechadoras}
+    quieta: dict[str, int] = {a: 0 for a in cosechadoras}  # ticks sin moverse desde el último movimiento
+    curva: dict[str, bool] = {a: False for a in cosechadoras}  # hubo TRAYECTORIA desde el último movimiento
+    # sin hileras no hay curvas en el log (ni vueltas en K que dibujar): ahí sigue la regla de los 2 ticks
+    con_hileras = bool(linea.mundo.get("cabecera"))
+    opuesto = {"N": "S", "S": "N", "E": "O", "O": "E"}
+    for t in linea.ticks:
+        nuevas = {tuple(c) for c in linea.celdas_nuevas[t]}
+        for e in linea.eventos[t]:
+            if e.get("tipo") == "TRAYECTORIA" and e.get("agente") in curva:
+                curva[e["agente"]] = True
+        if t > 0:
+            for a in cosechadoras:
+                if linea.estado[a][t] not in (EN_BASE, "FIN"):
+                    activos += 1
+                antes, ahora = linea.pose[a][t - 1], linea.pose[a][t]
+                if antes is None or ahora is None or antes[:2] == ahora[:2]:
+                    quieta[a] += 1
+                    continue
+                celda = ahora[:2]
+                if celda in nuevas:
+                    lado += ahora[1] != antes[1] and celda not in cabecera
+                elif celda in campo and celda not in cosechadas:
+                    pisadas += 1
+                if (rumbo_anterior[a] is not None and opuesto[rumbo_anterior[a]] == ahora[2]
+                        and (quieta[a] < 2 or (con_hileras and not curva[a]))):
+                    vueltas += 1
+                rumbo_anterior[a] = ahora[2]
+                quieta[a] = 0
+                curva[a] = False
+        cosechadas |= nuevas
+    # G realista: una celda cuesta k ticks cosechando, así que el máximo ya no es una celda por tick
+    k = (((linea.config or {}).get("real") or {}).get("ticks_por_celda") or {}).get("cosechadora", {}).get("cosecha", 1)
+    return {"entradas_de_lado": lado, "pasos_sobre_cultivo": pisadas, "vueltas_instantaneas": vueltas,
+            "eficiencia_campo": round(100 * len(cosechadas) * k / activos, 2) if activos else None}
+
+
+def unidades_reales(fuente, metricas: dict) -> dict:
+    """G realista (trace 2.5): las métricas principales en horas, toneladas, litros y hectáreas.
+    {} si el trace no trae `mundo.segundos_por_tick` (así las corridas de siempre no cambian sus métricas).
+
+    - tiempo_completacion_h, tiempo_ocioso_total_h: ticks × segundos_por_tick / 3600;
+    - toneladas_entregadas: grano entregado en kg / 1000;
+    - hectareas: celdas de campo × tamano_celda_m² / 10 000;
+    - ha_por_hora: hectáreas / horas de la cosecha (la flota completa); ha_por_hora_por_cosechadora: entre ellas;
+    - litros_por_ha, litros_por_tonelada: combustible usado (L) entre lo anterior."""
+    linea = linea_de_tiempo(fuente)
+    dt = linea.mundo.get("segundos_por_tick")
+    if not dt:
+        return {}
+    horas = metricas["tiempo_completacion"] * dt / 3600
+    celda = linea.mundo.get("tamano_celda_m") or 0
+    hectareas = len(celdas_de_campo(linea.mundo)) * celda ** 2 / 1e4
+    toneladas = metricas["grano_total_entregado"] / 1000
+    litros = metricas.get("combustible_usado")
+    return {
+        "tiempo_completacion_h": round(horas, 3),
+        "tiempo_ocioso_total_h": round(metricas["tiempo_ocioso_total"] * dt / 3600, 3),
+        "toneladas_entregadas": round(toneladas, 3),
+        "hectareas": round(hectareas, 3),
+        "ha_por_hora": round(hectareas / horas, 3) if horas else None,
+        "ha_por_hora_por_cosechadora": (round(hectareas / horas / len(linea.ids(COSECHADORA)), 3)
+                                        if horas and linea.ids(COSECHADORA) else None),
+        "litros_por_ha": round(litros / hectareas, 3) if litros is not None and hectareas else None,
+        "litros_por_tonelada": round(litros / toneladas, 3) if litros is not None and toneladas else None,
+    }
+
+
+def descarga_en_marcha(fuente) -> dict:
+    """H6: cuánto grano recibieron los carros mientras iban al lado de la cosechadora (estado
+    RECIBIENDO_EN_MARCHA) y cuántas veces entraron a ese estado. {} si ningún carro descargó en marcha (así las
+    corridas de siempre no cambian sus métricas)."""
+    linea = linea_de_tiempo(fuente)
+    grano = veces = ticks = 0
+    for a in linea.ids(CARRO):
+        estados, cargas = linea.estado[a], linea.carga[a]
+        for t in range(1, linea.num_ticks):
+            if estados[t] == "RECIBIENDO_EN_MARCHA":
+                ticks += 1
+                if estados[t - 1] != "RECIBIENDO_EN_MARCHA":
+                    veces += 1
+            if (estados[t - 1] == "RECIBIENDO_EN_MARCHA" and cargas[t] is not None and cargas[t - 1] is not None
+                    and cargas[t] > cargas[t - 1]):
+                grano += cargas[t] - cargas[t - 1]
+    if not veces:
+        return {}
+    return {"grano_en_marcha": grano, "descargas_en_marcha": veces, "ticks_en_marcha": ticks}
+
+
+def suelo_de_carros(fuente) -> dict:
+    """Metros que recorren los carros según el suelo que pisan, desde el log (sin campos nuevos en el trace).
+
+    Cada vez que la celda de un carro cambia, cuenta `tamano_celda_m` metros en la celda a la que entra:
+    rastrojo si es campo ya cosechado (en ese tick o antes), cultivo si es campo todavía en pie (con R13
+    debe ser 0) y camino en cualquier otro caso (caminos, patio de la bodega y bases). El rastrojo es el
+    suelo que se compacta; el camino ya está compactado."""
+    linea = linea_de_tiempo(fuente)
+    s = linea.mundo.get("tamano_celda_m") or 1
+    campo = celdas_de_campo(linea.mundo)
+    cosechadas: set[tuple[int, int]] = set()
+    pasos = {"camino": 0, "rastrojo": 0, "cultivo": 0}
+    carros = linea.ids(CARRO)
+    for t in linea.ticks:
+        cosechadas.update(tuple(c) for c in linea.celdas_nuevas[t])
+        if t == 0:
+            continue
+        for a in carros:
+            celda = linea.celda(a, t)
+            if celda is None or celda == linea.celda(a, t - 1):
+                continue
+            if celda not in campo:
+                pasos["camino"] += 1
+            else:
+                pasos["rastrojo" if celda in cosechadas else "cultivo"] += 1
+    total = sum(pasos.values())
+    return {"metros_carro_camino": _numero(pasos["camino"] * s, 2),
+            "metros_carro_rastrojo": _numero(pasos["rastrojo"] * s, 2),
+            "metros_carro_cultivo": _numero(pasos["cultivo"] * s, 2),
+            "porcentaje_carro_rastrojo": round(100 * pasos["rastrojo"] / total, 2) if total else None}
 
 
 # Pesos por defecto de J (especificación de la segunda entrega §2 y §11).

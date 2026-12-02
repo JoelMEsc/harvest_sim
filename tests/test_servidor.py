@@ -30,7 +30,8 @@ class Simulador:
         self.llamadas.append(copy.deepcopy(config))
         if self.falla:
             raise self.falla
-        trace = GENERADOR.generar({k: config[k] for k in GENERADOR.CONFIG if k in config})
+        # lo que el generador no recibe (un campo generado no trae ancho ni alto) toma su valor por defecto
+        trace = GENERADOR.generar({**GENERADOR.CONFIG, **{k: config[k] for k in GENERADOR.CONFIG if k in config}})
         if self.romper_trace:
             trace["schema_version"] = "9.9"
         return trace
@@ -45,7 +46,14 @@ def cliente():
 def test_salud(cliente):
     c, _ = cliente
     r = c.get("/api/salud")
-    assert r.status_code == 200 and r.json() == {"estado": "ok", "schema_version": "2.2", "simulador": "personalizado"}
+    assert r.status_code == 200
+    d = r.json()
+    # lo que comparan los clientes viejos (Unity) no cambia
+    assert {k: d[k] for k in ("estado", "schema_version", "simulador")} == {
+        "estado": "ok", "schema_version": "2.2", "simulador": "personalizado"}
+    # campos nuevos del tiempo real y del dashboard
+    assert d["schema_version_max"] == d["schema_versiones"][-1] and "2.2" in d["schema_versiones"]
+    assert d["sesiones"] is True and isinstance(d["firestore"], bool)
 
 
 def test_lista_de_escenarios_y_estrategias(cliente):
@@ -55,7 +63,12 @@ def test_lista_de_escenarios_y_estrategias(cliente):
     assert {"escenario_a", "escenario_b", "escenario_c"} <= set(nombres)
     a = datos["escenarios"][nombres.index("escenario_a")]["parametros"]
     assert (a["ancho"], a["alto"], a["capacidad_cosechadora"], a["obstaculos"]) == (8, 7, 10, 0)
-    assert datos["estrategias"] == ["base", "subasta", "anticipada", "anticipada_plus"]
+    assert datos["estrategias"] == ["base", "subasta", "anticipada", "anticipada_plus", "qlearning", "sarsa"]
+    por_escenario = {e["nombre"]: e["estrategias"] for e in datos["escenarios"]}
+    # M1: las aprendidas solo donde hay tabla entrenada (config/aprendizaje/)
+    assert por_escenario["escenario_a"] == ["base", "subasta", "anticipada", "anticipada_plus"]
+    assert por_escenario["escenario_d"][-2:] == ["qlearning", "sarsa"]
+    assert por_escenario["escenario_g"][-2:] == ["qlearning", "sarsa"]
 
 
 def test_trace_de_un_escenario_con_estrategia_y_seed(cliente):
@@ -92,7 +105,7 @@ def test_post_con_escenario_y_cambios_o_con_config_completa(cliente):
     ("/api/escenarios/no_existe/trace", None, 404, "no existe"),
     ("/api/escenarios/escenario_a/trace?estrategia=otra", None, 422, "estrategia inválida"),
     ("/api/escenarios/escenario_a/trace?seed=-1", None, 422, ""),
-    ("/api/simulaciones", {}, 422, "falta config o escenario"),
+    ("/api/simulaciones", {}, 422, "falta config, escenario o campo"),
 ])
 def test_errores_del_cliente(cliente, ruta, cuerpo, codigo, texto):
     c, _ = cliente
@@ -124,3 +137,120 @@ def test_modo_ejemplo_por_variable_de_entorno(monkeypatch):
     c = TestClient(crear_app(carpeta_config=RAIZ / "config"))
     assert c.get("/api/salud").json()["simulador"] == "ejemplo"
     assert c.get("/api/escenarios/escenario_a/trace").status_code == 200
+
+
+# ---------------------------------------------------------------- costos y flota (F6)
+
+import threading  # noqa: E402
+import time  # noqa: E402
+
+from harvest_sim.datos.finanzas import economia  # noqa: E402
+from harvest_sim.fichas import cargar_precios  # noqa: E402
+
+CAMPO = {"largo_m": 300, "ancho_m": 200}
+
+
+def test_limites_del_campo(cliente):
+    c, _ = cliente
+    l = c.get("/api/campos/limites").json()
+    assert (l["lado_minimo_m"], l["hectareas_max"], l["hectareas_por_defecto"]) == (60, 200, 100)
+    assert (l["max_cosechadoras"], l["max_carros"], l["jornada_h"]) == (4, 4, 10)
+    assert l["modos_de_cobro"] == ["hora", "dia", "ha"]
+
+
+def test_simular_un_campo_generado(cliente):
+    c, simulador = cliente
+    r = c.post("/api/simulaciones", json={"campo": CAMPO, "cosechadoras": 3, "carros": 2, "seed": 4})
+    assert r.status_code == 200
+    config = simulador.llamadas[-1]
+    assert config["campo"] == CAMPO and "mapa" not in config and "real" in config
+    assert (config["num_cosechadoras"], config["num_carros"], config["seed"]) == (3, 2, 4)
+    assert config["politica"]["atender_desde_bodega"], "anticipada_plus por defecto"
+
+
+@pytest.mark.parametrize("cuerpo, texto", [
+    ({"campo": {"largo_m": 50, "ancho_m": 200}}, "lado más corto"),
+    ({"campo": {"largo_m": 2000, "ancho_m": 2000}}, "límite es 200 ha"),
+    ({"campo": CAMPO, "cosechadoras": 5}, "less than or equal"),
+    ({"campo": {"largo_m": -1, "ancho_m": 200}}, "greater than"),
+])
+def test_campo_invalido(cliente, cuerpo, texto):
+    c, _ = cliente
+    r = c.post("/api/simulaciones", json=cuerpo)
+    assert r.status_code == 422 and texto in r.text
+
+
+def test_economia_de_una_simulacion_real():
+    """Con la simulación real (6 ha, ~2 s): las cuentas son las de datos/finanzas.py sobre el mismo trace."""
+    c = TestClient(crear_app(carpeta_config=RAIZ / "config", nombre_simulador="real",
+                             simulador=__import__("harvest_sim.datos.experimentos", fromlist=["x"]).simulador_real))
+    cuerpo = {"campo": CAMPO, "cosechadoras": 1, "carros": 1}
+    e = c.post("/api/economia", json=cuerpo).json()
+    trace = c.post("/api/simulaciones", json=cuerpo).json()
+    assert e == economia(trace, cargar_precios(), "hora")
+    assert e["flota"] == {"cosechadoras": 1, "carros": 1} and e["dias"] == 1
+    assert c.post("/api/economia", json={**cuerpo, "modo": "ha"}).json()["modo_cobro"] == "ha"
+    assert c.post("/api/economia", json={**cuerpo, "modo": "mes"}).status_code == 422
+
+
+def test_economia_sin_tiempo_real(cliente):
+    c, _ = cliente
+    r = c.post("/api/economia", json={"escenario": "escenario_a"})
+    assert r.status_code == 422 and "sin cuentas en pesos" in r.text
+
+
+class Recomendador:
+    """Recomendador falso: avanza 2 de 2 y espera a que la prueba lo suelte (o falla si el campo lo pide)."""
+
+    def __init__(self):
+        self.soltar = threading.Event()
+        self.orden = []
+
+    def __call__(self, campo, precios, opciones, avance):
+        self.orden.append(campo["largo_m"])
+        avance(1, 2)
+        self.soltar.wait(5)
+        if campo["largo_m"] == 666:
+            raise ValueError("falla de prueba")
+        avance(2, 2)
+        return {"recomendada": [2, 2], "plazo": opciones["plazo_dias"], "seeds": opciones["seeds"]}
+
+
+def _esperar(c, rid, estado, segundos=5):
+    fin = time.time() + segundos
+    while time.time() < fin:
+        r = c.get(f"/api/recomendaciones/{rid}").json()
+        if r["estado"] == estado:
+            return r
+        time.sleep(0.02)
+    raise AssertionError(f"{rid} no llegó a {estado}: {r}")
+
+
+def test_recomendaciones_en_segundo_plano_en_fila_y_con_avance():
+    rec = Recomendador()
+    c = TestClient(crear_app(simulador=Simulador(), carpeta_config=RAIZ / "config", recomendador=rec))
+    primera = c.post("/api/recomendaciones", json={"campo": CAMPO, "plazo_dias": 2, "seeds": 2})
+    assert primera.status_code == 202
+    r1 = primera.json()["id"]
+    segunda = c.post("/api/recomendaciones", json={"campo": {"largo_m": 400, "ancho_m": 200}}).json()
+    corriendo = _esperar(c, r1, "corriendo")
+    assert corriendo["avance"] == {"hechas": 1, "total": 2}
+    espera = c.get(f"/api/recomendaciones/{segunda['id']}").json()
+    assert espera["estado"] == "en_fila" and espera["lugar_en_fila"] == 1
+    rec.soltar.set()
+    hecha = _esperar(c, r1, "terminada")
+    assert hecha["resultado"] == {"recomendada": [2, 2], "plazo": 2, "seeds": 2}
+    assert hecha["avance"] == {"hechas": 2, "total": 2} and hecha["plazo_dias"] == 2
+    _esperar(c, segunda["id"], "terminada")
+    assert rec.orden == [300, 400], "en el orden en que llegaron"
+
+
+def test_recomendacion_que_falla_y_la_que_no_existe():
+    rec = Recomendador()
+    rec.soltar.set()
+    c = TestClient(crear_app(simulador=Simulador(), carpeta_config=RAIZ / "config", recomendador=rec))
+    rid = c.post("/api/recomendaciones", json={"campo": {"largo_m": 666, "ancho_m": 200}}).json()["id"]
+    assert _esperar(c, rid, "error")["error"] == "falla de prueba"
+    assert c.get("/api/recomendaciones/r999").status_code == 404
+    assert c.post("/api/recomendaciones", json={"campo": {"largo_m": 30, "ancho_m": 30}}).status_code == 422
+    assert c.post("/api/recomendaciones", json={"campo": CAMPO, "plazo_dias": 0}).status_code == 422

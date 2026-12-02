@@ -1,4 +1,4 @@
-"""Validador del trace: el contrato de los formatos 2.1 y 2.2, ejecutable.  [Joel]
+"""Validador del trace: el contrato de los formatos 2.1, 2.2 y 2.3, ejecutable.  [Joel]
 
     errores = validar_trace(trace)                       # [] si es válido
     avisos = []; validar_trace(trace, avisos=avisos)     # además, avisos que no invalidan el trace
@@ -6,12 +6,22 @@
 
 from __future__ import annotations
 
-from .campo import celdas_de_campo
+from .campo import celdas_de_campo, tiene_mapa
 from .formato import (
+    ACCIONES_DESPACHO,
+    CAMPOS_MUNDO_24,
+    CAMPOS_MUNDO_25,
+    TRAMOS_TRAYECTORIA,
+    CAMPOS_ESTADO_DESPACHO,
+    COSECHADORA,
+    ORIGENES_DESPACHO,
     CAMPOS_AGENTE,
     CAMPOS_AGENTE_OBLIGATORIOS,
     CAMPOS_EVENTO,
+    COMANDOS,
+    ORIGENES_COMANDO,
     CAMPOS_EVENTO_OPCIONALES,
+    CAMPOS_MUNDO_23,
     EVENTOS_DESDE,
     MOTIVOS_RECHAZO,
     PAYLOAD_POR_TIPO,
@@ -53,6 +63,30 @@ def _tiene_tipo(valor, tipo) -> bool:
     return isinstance(valor, tipo)
 
 
+def _validar_hileras(mundo: dict, campo: set | None, error) -> None:
+    """2.4: la cabecera son celdas de campo; cada pasada [x0, y, x1] es un tramo de fila de campo fuera de la
+    cabecera, y cabecera + pasadas cubren el campo sin repetir celdas."""
+    cabecera = mundo.get("cabecera")
+    pasadas = mundo.get("pasadas")
+    if not isinstance(cabecera, list) or not all(_es_celda(c) for c in cabecera):
+        error("mundo: cabecera debe ser una lista de celdas [x, y]")
+        return
+    if not isinstance(pasadas, list) or not all(
+            isinstance(p, list) and len(p) == 3 and all(_es_entero(v) for v in p) and p[0] <= p[2] for p in pasadas):
+        error("mundo: pasadas debe ser una lista de [x0, y, x1] con x0 <= x1")
+        return
+    cab = {tuple(c) for c in cabecera}
+    celdas_pasadas = [(x, p[1]) for p in pasadas for x in range(p[0], p[2] + 1)]
+    if campo is None:
+        return
+    if not cab <= campo or not set(celdas_pasadas) <= campo:
+        error("mundo: la cabecera y las pasadas deben ser celdas de campo")
+    if len(celdas_pasadas) != len(set(celdas_pasadas)) or cab & set(celdas_pasadas):
+        error("mundo: una celda está en dos pasadas o en una pasada y en la cabecera")
+    elif cab | set(celdas_pasadas) != campo:
+        error(f"mundo: cabecera y pasadas no cubren el campo ({len(campo - cab - set(celdas_pasadas))} celdas sin pasada)")
+
+
 def _version(texto) -> tuple[int, ...]:
     try:
         return tuple(int(p) for p in str(texto).split("."))
@@ -81,7 +115,8 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
     (celdas cosechadas dentro del campo, fuera de obstáculos y una sola vez; entregado_total acumulado); y
     mensajes (ids crecientes, performativa válida, claves del payload, entrega entre 1 y `retraso_maximo`
     ticks después del envío y una sola vez). En 2.2, además: combustible entre 0 y el tanque, recargas,
-    restricciones, cantidad de cada celda cosechada y `mundo.rendimiento`.
+    restricciones, cantidad de cada celda cosechada y `mundo.rendimiento`. En 2.3, además: los campos del
+    mapa (`tamano_celda_m`, `caminos`, `fuera_de_campo`, `lotes`, `altura_m`, `geo`) y su consistencia.
 
     `retraso_maximo` por defecto: 1 + `config.incertidumbre.retraso_mensajes.maximo` del trace (1 si no hay).
 
@@ -180,7 +215,7 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
                     vistas.add((x, y))
                     if ancho is not None and alto is not None and not (0 <= x < ancho and 0 <= y < alto):
                         error(f"mundo: obstáculo ({x}, {y}) fuera del mapa")
-                    elif y == 0 or (x, y) in ocupadas:
+                    elif (x, y) in ocupadas or (y == 0 and not tiene_mapa(mundo)):
                         error(f"mundo: obstáculo ({x}, {y}) en la fila de servicio, la bodega o una base")
 
     def dentro_del_mapa(x, y):
@@ -203,6 +238,22 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
                     elif campo is not None and (x, y) not in campo and valor != 0:
                         error(f"mundo: rendimiento de ({x}, {y}) debe ser 0 (no es campo), es {valor}")
     con_obstaculo = {tuple(c) for c in mundo.get("obstaculos", [])}
+    if any(c in mundo for c in CAMPOS_MUNDO_23):
+        if v < (2, 3):
+            error(f"mundo: {[c for c in CAMPOS_MUNDO_23 if c in mundo]} requieren schema_version 2.3")
+        _validar_mapa(mundo, ancho, alto, campo, con_obstaculo, error)
+    if any(c in mundo for c in CAMPOS_MUNDO_24):
+        if v < (2, 4):
+            error(f"mundo: {[c for c in CAMPOS_MUNDO_24 if c in mundo]} requieren schema_version 2.4")
+        _validar_hileras(mundo, campo, error)
+    if v >= (2, 5) or any(c in mundo for c in CAMPOS_MUNDO_25):
+        if v < (2, 5):
+            error(f"mundo: {[c for c in CAMPOS_MUNDO_25 if c in mundo]} requieren schema_version 2.5")
+        dt = mundo.get("segundos_por_tick")
+        if not _es_numero(dt) or dt <= 0:
+            error("mundo: segundos_por_tick debe ser un número positivo (2.5)")
+        if mundo.get("unidad_grano") != "kg":
+            error("mundo: unidad_grano debe ser 'kg' (2.5)")
 
     catalogo: dict[str, dict] = {}
     agentes = trace.get("agentes")
@@ -315,6 +366,13 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
                 error(f"{pref}: fuera de orden (dentro del tick van entregas, agentes, mundo y envíos)")
             ultima_categoria = max(ultima_categoria, CATEGORIA[tipo])
 
+            if tipo == "COMANDO":
+                if e["comando"] not in COMANDOS:
+                    error(f"{pref}: comando debe ser uno de {list(COMANDOS)}")
+                if e["origen"] not in ORIGENES_COMANDO:
+                    error(f"{pref}: origen debe ser uno de {list(ORIGENES_COMANDO)}")
+                continue
+
             if tipo == "AGENTE":
                 ident, nuevos = e["id"], e["set"]
                 if not agente_conocido(pref, ident, "id"):
@@ -367,7 +425,8 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
                 if (x, y) in con_obstaculo:
                     error(f"{pref}: celda ({x}, {y}) es un obstáculo, no se cosecha")
                 elif campo is not None and (x, y) not in campo:
-                    error(f"{pref}: celda ({x}, {y}) fuera del campo (el campo son las filas y >= 1 del mapa)")
+                    error(f"{pref}: celda ({x}, {y}) fuera del campo (sin mapa, el campo son las filas y >= 1; "
+                          "con mapa, todo menos caminos, fuera de campo, bodega y bases)")
                 if (x, y) in celdas:
                     error(f"{pref}: la celda ({x}, {y}) se cosecha dos veces")
                 celdas.add((x, y))
@@ -400,6 +459,35 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
                 agente_conocido(pref, e["agente"])
                 if e["regla"] not in REGLAS_RESTRICCION:
                     aviso(f"{pref}: regla {e['regla']!r} no está en formato.REGLAS_RESTRICCION")
+
+            elif tipo == "DECISION_DESPACHO":
+                if agente_conocido(pref, e["agente"]) and catalogo[e["agente"]].get("tipo") != COSECHADORA:
+                    error(f"{pref}: solo una cosechadora decide el despacho")
+                est = e["estado"]
+                if sorted(est) != sorted(CAMPOS_ESTADO_DESPACHO) or not all(
+                        _es_entero(est[c]) for c in CAMPOS_ESTADO_DESPACHO if c != "otra_pidio") \
+                        or not isinstance(est.get("otra_pidio"), bool):
+                    error(f"{pref}: estado debe ser {{tramo, carros_libres, distancia: enteros; otra_pidio: bool}}")
+                elif not (0 <= est["tramo"] <= 5 and 0 <= est["carros_libres"] <= 2 and 0 <= est["distancia"] <= 3):
+                    error(f"{pref}: estado fuera de rango (tramo 0-5, carros_libres 0-2, distancia 0-3)")
+                if e["accion"] not in ACCIONES_DESPACHO:
+                    error(f"{pref}: accion debe ser una de {list(ACCIONES_DESPACHO)}")
+                if e["origen"] not in ORIGENES_DESPACHO:
+                    error(f"{pref}: origen debe ser uno de {list(ORIGENES_DESPACHO)}")
+                elif e["origen"] == "forzada" and (e["accion"] != "pedir" or est.get("tramo") != 5):
+                    error(f"{pref}: una decisión forzada es pedir con la tolva llena (tramo 5)")
+                if "q" in e and (sorted(e["q"]) != ["pedir", "seguir"] or not all(_es_numero(x) for x in e["q"].values())):
+                    error(f"{pref}: q debe ser {{seguir, pedir}} numéricos")
+
+            elif tipo == "TRAYECTORIA":
+                agente_conocido(pref, e["agente"])
+                if e["tramo"] not in TRAMOS_TRAYECTORIA:
+                    error(f"{pref}: tramo debe ser uno de {list(TRAMOS_TRAYECTORIA)}")
+                if len(e["puntos"]) < 2 or not all(
+                        isinstance(p, list) and len(p) == 3 and all(_es_numero(v) for v in p) for p in e["puntos"]):
+                    error(f"{pref}: puntos debe ser una lista de al menos 2 [x, y, rumbo] numéricos")
+                if e["ticks"] < 1:
+                    error(f"{pref}: ticks debe ser >= 1")
 
             elif tipo == "MENSAJE_ENVIADO":
                 agente_conocido(pref, e["de"], "de")
@@ -451,3 +539,76 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
         if ident not in entregados and entrega_en <= total:
             error(f"el mensaje {ident} (enviado en el tick {enviado_en}) nunca se entregó")
     return errores
+
+
+def _validar_mapa(mundo: dict, ancho, alto, campo, con_obstaculo: set, error) -> None:
+    """Campos del mapa (trace 2.3; docs/especificacion_terreno.md §6)."""
+    def dentro(c):
+        return ancho is not None and alto is not None and 0 <= c[0] < ancho and 0 <= c[1] < alto
+
+    if "tamano_celda_m" in mundo and not (_es_numero(mundo["tamano_celda_m"]) and mundo["tamano_celda_m"] > 0):
+        error(f"mundo: tamano_celda_m debe ser un número > 0, es {mundo['tamano_celda_m']!r}")
+    grupos = {}
+    for nombre in ("caminos", "fuera_de_campo"):
+        if nombre not in mundo:
+            continue
+        lista = mundo[nombre]
+        if not (isinstance(lista, list) and all(_es_celda(c) for c in lista)):
+            error(f"mundo: {nombre} debe ser una lista de [x, y]")
+            continue
+        celdas = [tuple(c) for c in lista]
+        if len(set(celdas)) != len(celdas):
+            error(f"mundo: {nombre} tiene celdas repetidas")
+        for c in celdas:
+            if not dentro(c):
+                error(f"mundo: {nombre} tiene la celda {list(c)} fuera del mapa")
+            elif c in con_obstaculo:
+                error(f"mundo: la celda {list(c)} está en {nombre} y en obstaculos")
+        grupos[nombre] = set(celdas)
+    if grupos.get("caminos", set()) & grupos.get("fuera_de_campo", set()):
+        error("mundo: una celda no puede estar en caminos y en fuera_de_campo")
+    servicio = set()
+    if _es_celda(mundo.get("bodega")):
+        servicio.add(tuple(mundo["bodega"]))
+    if isinstance(mundo.get("bases"), dict):
+        servicio |= {tuple(b) for b in mundo["bases"].values() if _es_celda(b)}
+    if servicio & grupos.get("fuera_de_campo", set()):
+        error("mundo: la bodega y las bases no pueden estar fuera de campo")
+    if "lotes" in mundo:
+        lotes = mundo["lotes"]
+        if not (isinstance(lotes, dict) and all(isinstance(k, str) for k in lotes)
+                and all(isinstance(v, list) and all(_es_celda(c) for c in v) for v in lotes.values())):
+            error("mundo: lotes debe ser un objeto {nombre: [[x, y], ...]}")
+        else:
+            union = set()
+            for nombre, celdas in lotes.items():
+                propias = {tuple(c) for c in celdas}
+                if propias & union:
+                    error(f"mundo: el lote {nombre} comparte celdas con otro lote")
+                union |= propias
+            if campo is not None and union != campo:
+                error(f"mundo: los lotes ({len(union)} celdas) no coinciden con el campo ({len(campo)} celdas)")
+    if "altura_m" in mundo:
+        a = mundo["altura_m"]
+        if not (isinstance(a, list) and alto is not None and len(a) == alto
+                and all(isinstance(f, list) and len(f) == ancho and all(_es_numero(h) for h in f) for f in a)):
+            error(f"mundo: altura_m debe ser una matriz de {alto} × {ancho} números (metros)")
+    if "geo" in mundo:
+        g = mundo["geo"]
+        if not isinstance(g, dict):
+            error("mundo: geo debe ser un objeto")
+            return
+        for c in ("epsg", "origen_utm", "rumbo_grados", "atribucion", "formas"):
+            if c not in g:
+                error(f"mundo.geo: falta {c}")
+        if "epsg" in g and not _es_entero(g["epsg"]):
+            error("mundo.geo: epsg debe ser un entero")
+        if "origen_utm" in g and not (isinstance(g["origen_utm"], list) and len(g["origen_utm"]) == 2
+                                      and all(_es_numero(n) for n in g["origen_utm"])):
+            error("mundo.geo: origen_utm debe ser [E, N]")
+        if "rumbo_grados" in g and not (_es_numero(g["rumbo_grados"]) and 0 <= g["rumbo_grados"] < 180):
+            error("mundo.geo: rumbo_grados debe estar en [0, 180)")
+        formas = g.get("formas")
+        if "formas" in g and not (isinstance(formas, dict)
+                                  and all(k in formas for k in ("lotes", "obstaculos", "caminos"))):
+            error("mundo.geo: formas debe traer lotes, obstaculos y caminos")

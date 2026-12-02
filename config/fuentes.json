@@ -1,0 +1,80 @@
+{
+  "_nota": "Tabla de fuentes de las fichas de config/maquinas/ (plan G realista, R0). 'verificada' = se abrió la fuente y se leyó el valor el día de 'consultada'. Las no verificadas se citaron en el proyecto personal de Joel el 2026-11-24 y hoy no se pudieron reabrir (la nota dice por qué); se reverifican cuando se pueda.",
+  "dlg-8r410": {
+    "cita": "DLG, PowerMix Test Report, John Deere 8R 410 (hoja de datos)",
+    "url": "https://pruefberichte.dlg.org/filestorage/PowerMix_Datasheet_JohnDeere_8R410.pdf",
+    "consultada": "2026-11-30",
+    "verificada": true,
+    "nota": "Potencia nominal 302 kW; tanque 651 L de diésel; radio de giro 6310 mm; transporte pesado 160 kW a 398 g/kWh; transporte ligero a 40 km/h 26 kW a 751 g/kWh."
+  },
+  "deere-2024": {
+    "cita": "John Deere, comunicado «New S7 Series Combines», 2024-02-28",
+    "url": "https://www.deere.com/en/news/all-news/new-s7-series-combines",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "La página se arma con JavaScript y no se pudo leer sin navegador; valores tomados de la cita del 2026-11-24."
+  },
+  "distribuidores-s7": {
+    "cita": "Fichas de distribuidores John Deere del S7 700 (Koenig Equipment, Sloan Implement, J.L. D'Lague)",
+    "url": "https://www.koenigequipment.com/agricultural-solutions/john-deere/products/john-deere-s7-700-combine",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "El sitio responde 403 a clientes automáticos; valor tomado de la cita del 2026-11-24."
+  },
+  "kinze-my2026": {
+    "cita": "Kinze Manufacturing, ficha técnica del carro de grano 1121, MY2026",
+    "url": "https://www.kinze.com/grain-carts/",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "La página se arma con JavaScript; valores tomados de la cita del 2026-11-24."
+  },
+  "usda-bushel": {
+    "cita": "USDA, peso estándar del bushel de maíz desgranado: 56 lb",
+    "url": "https://www.ams.usda.gov/",
+    "consultada": "2026-11-30",
+    "verificada": false,
+    "nota": "El sitio responde 403 a clientes automáticos. Es el peso de prueba estándar de EE. UU. para maíz desgranado."
+  },
+  "ley-agraria-117": {
+    "cita": "Ley Agraria, artículos 117 y 118 (Cámara de Diputados, última reforma DOF 14-11-2025)",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LAgra.pdf",
+    "consultada": "2026-12-01",
+    "verificada": true,
+    "nota": "Art. 117: pequeña propiedad agrícola de 100 ha de riego o humedad de primera para cultivos distintos de los de las fracciones II y III; una hectárea de riego se computa por dos de temporal. Para maíz de temporal: 200 ha."
+  },
+  "profeco-diesel-2026-11": {
+    "cita": "La Crónica de Hoy, «Gasolina regular se vende en 23.69 pesos por litro; diésel alcanza los 26.97 pesos: Profeco», 16 nov 2026",
+    "url": "https://www.cronica.com.mx/nacional/2026/11/16/gasolina-regular-se-vende-en-2369-pesos-por-litro-diesel-alcanza-los-2697-pesos-profeco/",
+    "consultada": "2026-12-01",
+    "verificada": true,
+    "nota": "Precio promedio nacional del diésel reportado por Profeco al 13 de noviembre de 2026: 26.97 MXN/L."
+  },
+  "lasillarota-maiz-jalisco-2026-11": {
+    "cita": "La Silla Rota, «Crisis del maíz: producir una hectárea cuesta hasta 60 mil pesos y no hay precio seguro» (Jalisco), 16 nov 2026",
+    "url": "https://lasillarota.com/estados/2026/11/16/maiz-en-jalisco-productores-reducen-siembras-537665.html",
+    "consultada": "2026-12-01",
+    "verificada": true,
+    "nota": "Precio para facturas del 28 de octubre de 2026: 5 242.85 MXN/t (referencia de 5 200 a 5 300). Producir una hectárea cuesta de 50 000 a 60 000 MXN. Aparte, el apoyo federal y estatal a la comercialización de maíz blanco (PV 2026, Jalisco) es de 950 MXN/t; no se suma al precio."
+  },
+  "fira-sinaloa-oi-2026": {
+    "cita": "Agrolatam, «Producir maíz en México deja cada vez menos ganancia: el margen cayó un 54.6 %», 23 nov 2026, con datos de FIRA Agrocostos (tercera actualización, noviembre de 2026), maíz blanco, Sinaloa, otoño-invierno 2026/27",
+    "url": "https://www.agrolatam.com/mexico/agricultura-mexico/producir-maiz-en-mexico-deja-cada-vez-menos-ganancia-el-margen-cayo-un-54-6/",
+    "consultada": "2026-12-01",
+    "verificada": true,
+    "nota": "Cosecha, selección y empaque: 4 175 MXN/ha. Costo total con financiamiento: 53 688 MXN/ha; rendimiento 11.91 t/ha; precio probable 4 691 MXN/t. Es Sinaloa de riego: la cifra de cosecha es la referencia FIRA más reciente que se encontró; en Jalisco PV 2024 FIRA daba 3 075 MXN/ha (no se pudo abrir el documento original)."
+  },
+  "iowa-custom-rates-2026": {
+    "cita": "Iowa State University Extension, 2026 Iowa Farm Custom Rate Survey (Ag Decision Maker, File A3-10)",
+    "url": "https://www.extension.iastate.edu/agdm/crops/pdf/a3-10.pdf",
+    "consultada": "2026-12-01",
+    "verificada": true,
+    "nota": "Corn combining: 46.05 USD/acre de media (25–80). Hauling grain, grain cart, corn: 9.25 USD/acre de media (3–22). El carro cuesta 9.25 / 46.05 = 0.20 de la cosechadora."
+  },
+  "osu-cosecha-tardia": {
+    "cita": "Thomison, P., «Field Drying and Harvest Losses in Corn», C.O.R.N. Newsletter 2017-35, Ohio State University",
+    "url": "https://agcrops.osu.edu/newsletter/corn-newsletter/2017-35/field-drying-and-harvest-losses-corn",
+    "consultada": "2026-12-01",
+    "verificada": true,
+    "nota": "8 experimentos en Ohio: el rendimiento bajó cerca de 13 % entre las cosechas de octubre y diciembre (21–24 % en 3 experimentos, 5–12 % en 5); ~11 % ocurrió después de principios o mediados de noviembre."
+  }
+}

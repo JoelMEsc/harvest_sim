@@ -1,0 +1,3 @@
+# Dependencias para publicar en Firestore (tools/publicar_firestore.py y POST /api/publicar).
+# Aparte de requirements.txt para que el CI no las necesite.
+firebase-admin==7.8.0

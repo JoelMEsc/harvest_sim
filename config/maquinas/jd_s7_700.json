@@ -1,0 +1,56 @@
+{
+  "tipo": "cosechadora",
+  "modelo": "John Deere S7 700 con cabezal maicero de 16 hileras",
+  "tolva": {
+    "valor": "10600 L",
+    "fuente": "deere-2024"
+  },
+  "descarga": {
+    "valor": "150 L/s",
+    "fuente": "deere-2024"
+  },
+  "tanque": {
+    "valor": "950 L",
+    "fuente": "distribuidores-s7"
+  },
+  "potencia": {
+    "valor": "402 hp",
+    "fuente": "deere-2024"
+  },
+  "ancho_cabezal": {
+    "valor": "12.16 m",
+    "supuesto": "16 hileras a 76 cm (30 in): es el ancho de la celda del mapa de El Pueblito (12 m)"
+  },
+  "radio_giro": {
+    "valor": "7.5 m",
+    "supuesto": "Radio mínimo típico de una cosechadora clase 8 con cabezal maicero (el mismo de las hileras, H1-H4)"
+  },
+  "velocidad_cosecha": {
+    "valor": "6 km/h",
+    "supuesto": "Trilla de maíz, 5 a 8 km/h; 6 km/h es exacto en la rejilla de 1.44 s (5 ticks por celda)"
+  },
+  "velocidad_traslado": {
+    "valor": "12 km/h",
+    "supuesto": "Traslado dentro del campo sin cosechar; en la rejilla de 1.44 s queda en 10 km/h (3 ticks por celda)"
+  },
+  "velocidad_vuelta": {
+    "valor": "5 km/h",
+    "supuesto": "Vuelta de cabecera (el mismo valor de las hileras)"
+  },
+  "carga_motor_cosechando": {
+    "valor": "0.75",
+    "supuesto": "La trilla de maíz demanda la mayor parte de la potencia; ASABE D497 no da un valor para cosechadoras"
+  },
+  "carga_motor_traslado": {
+    "valor": "0.40",
+    "supuesto": "Vueltas y traslados sin trillar"
+  },
+  "consumo_ralenti": {
+    "valor": "8 L/h",
+    "supuesto": "Motor diésel grande a ralentí bajo; la fórmula de ASABE D497 supone acelerador a fondo y no sirve para ralentí"
+  },
+  "consumo_especifico": {
+    "valor": "240 g/kWh",
+    "supuesto": "Consumo específico típico de un diésel moderno a carga alta; sin medición publicada de la S7 700 accesible. Con 402 hp y carga 0.75 da ~65 L/h cosechando. Se revisa en el análisis de sensibilidad"
+  }
+}

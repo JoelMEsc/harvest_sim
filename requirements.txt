@@ -3,4 +3,8 @@ matplotlib==3.9.2
 pygame==2.6.1
 fastapi==0.115.6
 uvicorn==0.32.1
+websockets==17.4
 httpx==0.28.1
+shapely==2.0.6
+pyproj==3.7.0
+rasterio==1.4.3

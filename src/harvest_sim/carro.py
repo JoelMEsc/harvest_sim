@@ -28,7 +28,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from . import rutas
-from .datos.formato import CARRO
+from .datos.formato import CARRO, R13_CULTIVO_EN_PIE
 from .mensajes import Mensaje, TipoMensaje
 
 if TYPE_CHECKING:
@@ -39,8 +39,20 @@ Celda = tuple[int, int]
 
 registrador = logging.getLogger("harvest_sim.carro")
 
+
+def _horizonte(mundo) -> int:
+    """Ticks en que cuentan las reservas: los del mundo (G realista: horizonte_s / segundos_por_tick) o
+    rutas.HORIZONTE (mundos de prueba sin el atributo)."""
+    return getattr(mundo, "horizonte", rutas.HORIZONTE)
+
 # Desplazamiento (dx, dy) del último movimiento -> orientación. y crece hacia abajo: N es y - 1.
 ORIENTACION: dict[Celda, str] = {(0, -1): "N", (1, 0): "E", (0, 1): "S", (-1, 0): "O"}
+# Descarga en marcha: celdas de tramo recto que le deben quedar a la cosechadora desde la cita para que valga la pena
+# ponerse a su lado (en la cabecera los tramos rectos son cortos: el borde del lote va en escalera)
+TRAMO_MINIMO_EN_MARCHA = 3
+# Descarga en marcha: dónde puede ir el carro respecto a la cosechadora (sus 8 vecinas; las de delante y detrás de
+# su paso se descartan en cada paso)
+_DESFASES: tuple[Celda, ...] = ((0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1))
 
 # Tipos de mensaje (README del equipo §3.3). Se comparan por su texto para no depender de
 # que el enum del buzón ya los tenga (lo agrega Emilio en mensajes.py).
@@ -80,6 +92,7 @@ class EstadoCarro(str, Enum):
     YENDO_A_BODEGA = "YENDO_A_BODEGA"
     DESCARGANDO = "DESCARGANDO"
     REGRESANDO_A_BASE = "REGRESANDO_A_BASE"
+    RECIBIENDO_EN_MARCHA = "RECIBIENDO_EN_MARCHA"  # H6: al lado de la cosechadora, recibiendo sin detenerse
 
 
 def duracion_descarga(cantidad: int, tasa: int) -> int:
@@ -145,6 +158,8 @@ class Carro:
         self._plan_restante: list[rutas.PasoEnTiempo] = []
         self._plan: tuple[Celda | None, list[rutas.PasoEnTiempo]] = (None, [])  # (destino, ruta)
         self._desalojo: Celda | None = None  # celda de salida que reclama si quedó encerrado
+        # G realista (F2): (carro al que le cede el paso, celda donde lo espera, tick en que empezó)
+        self._refugio: tuple[str, Celda, int] | None = None
         self._tick_actual = 0
         # Restricciones ya registradas en este tramo, para no repetirlas cada tick (§10).
         self._tramo: tuple | None = None
@@ -205,7 +220,8 @@ class Carro:
             if self.servicios and self._listo_para_salir(mundo):
                 self.estado = EstadoCarro.YENDO_A_COSECHADORA
 
-        elif self.estado in (EstadoCarro.YENDO_A_COSECHADORA, EstadoCarro.ESPERANDO_TRANSFERENCIA):
+        elif self.estado in (EstadoCarro.YENDO_A_COSECHADORA, EstadoCarro.ESPERANDO_TRANSFERENCIA,
+                             EstadoCarro.RECIBIENDO_EN_MARCHA):
             self._acompanar(tick, mundo)
 
         elif self.estado == EstadoCarro.YENDO_A_BODEGA:
@@ -240,7 +256,8 @@ class Carro:
             cosechadora,
             mundo.ancho,
             mundo.alto,
-            bloqueadas=self._ocupadas_para_objetivo(mundo) | {mundo.bodega} | self._obstaculos(mundo),
+            bloqueadas=self._ocupadas_para_objetivo(mundo) | {mundo.bodega} | self._obstaculos(mundo)
+            | self._bloqueadas(mundo),
             evitar=self._siguiente_del_camino(mundo, mensaje.emisor, cosechadora),
         )
         if objetivo is None:
@@ -376,20 +393,53 @@ class Carro:
         cosechadora = servicio["cosechadora"]
         pos_cosechadora = mundo.posicion(cosechadora)
 
+        if self._politica(mundo).get("descarga_en_marcha") and self._en_marcha(tick, mundo, cosechadora):
+            return
+
         if (self.posicion in mundo.vecinos(pos_cosechadora)
                 and mundo.estado_de(cosechadora) in ESPERANDO_CARRO):
             self.objetivo = self.posicion
             self.estado = EstadoCarro.ESPERANDO_TRANSFERENCIA
             return
 
+        # Mientras la cosechadora se traslada (rodea un obstáculo o cambia de lote), el carro no se estaciona
+        # en las celdas que ella necesita (mundo.paso_de): en un pasillo de una celda la dejaba encerrada para
+        # siempre (ella no se llena y el carro solo se mueve después de la transferencia).
+        paso = self._paso_de(mundo, cosechadora)
         objetivo = rutas.elegir_celda_objetivo(
             self.posicion,
             pos_cosechadora,
             mundo.ancho,
             mundo.alto,
-            bloqueadas=self._ocupadas_para_objetivo(mundo) | {mundo.bodega} | self._obstaculos(mundo),
+            bloqueadas=self._ocupadas_para_objetivo(mundo) | {mundo.bodega} | self._obstaculos(mundo)
+            | self._bloqueadas(mundo) | paso,
             evitar=self._siguiente_del_camino(mundo, cosechadora, pos_cosechadora),
         )
+        if paso and getattr(mundo, "hileras", False):
+            # con hileras, la cosechadora se traslada por pasillos de rastrojo de una celda (cabeceras): el carro
+            # no la persigue mientras se mueve; solo libra su paso y espera a que vuelva a cosechar
+            objetivo = None
+        if objetivo is None and paso:
+            # no hay dónde esperar junto a ella sin estorbar: se hace a un lado si estorba, o espera donde está
+            self.estado = EstadoCarro.YENDO_A_COSECHADORA
+            if self.posicion in paso:
+                prohibidas = (self._ocupadas_para_objetivo(mundo) | {mundo.bodega} | self._obstaculos(mundo)
+                              | self._bloqueadas(mundo))
+                libres = sorted(v for v in mundo.vecinos(self.posicion) if v not in paso and v not in prohibidas)
+                if not libres:
+                    # pasillo de una celda (rastrojo entre cultivo en pie): no hay lado libre, así que avanza por
+                    # el pasillo hasta la primera celda fuera del paso de la cosechadora
+                    libres = self._fuera_del_paso(mundo, paso, prohibidas)
+                if libres:
+                    self.objetivo = self._destino = libres[0]
+                    self._avanzar(tick, mundo)
+                    return
+            if getattr(mundo, "hileras", False):
+                # espera quieto: suelta el plan viejo para no reservar una ruta que no va a tomar (esas reservas
+                # fantasma hacían que la cosechadora pospusiera su traslado para siempre)
+                self._plan = (None, [])
+                self.objetivo = self._destino = self.posicion
+            return
         if objetivo is None:
             # Ninguna vecina libre por ahora (otros agentes alrededor): espera cerca.
             self.estado = EstadoCarro.YENDO_A_COSECHADORA
@@ -429,7 +479,8 @@ class Carro:
         mundo.duracion para estimar sortearía el extra aleatorio y cambiaría la secuencia.
         """
         config = mundo.config
-        obstaculos = self._obstaculos(mundo)
+        # con mapa: lo que el carro puede pisar ahora (sin fuera de campo ni cultivo en pie, R12 y R13)
+        obstaculos = self._obstaculos(mundo) | self._bloqueadas(mundo)
         base, bodega = mundo.base_de(self.agent_id), mundo.bodega
         cache: dict[Celda, dict[Celda, int]] = {}
 
@@ -520,7 +571,7 @@ class Carro:
             servicio = self.servicios[0]
             cosechadora, carga = (servicio["x"], servicio["y"]), servicio["capacidad"]
         base, bodega = mundo.base_de(self.agent_id), mundo.bodega
-        dist = rutas.distancias(cosechadora, mundo.ancho, mundo.alto, self._obstaculos(mundo))
+        dist = rutas.distancias(cosechadora, mundo.ancho, mundo.alto, self._obstaculos(mundo) | self._bloqueadas(mundo))
 
         def d(a: Celda, b: Celda) -> int:
             return abs(a[0] - b[0]) + abs(a[1] - b[1])
@@ -582,7 +633,7 @@ class Carro:
     def _fijar_destino(self, destino: Celda, mundo: Mundo) -> None:
         """Calcula la ruta BFS hacia `destino` tratando a los otros agentes como bloqueados."""
         self._destino = destino
-        bloqueadas = mundo.ocupadas(self.agent_id) | mundo.bloqueadas_fijas(self.agent_id)
+        bloqueadas = mundo.ocupadas(self.agent_id) | self._bloqueadas(mundo)
         # Si ahora no hay ruta (destino ocupado), se queda vacía y siguiente_paso la recalcula.
         self.ruta = mundo.ruta_bfs(self.posicion, destino, bloqueadas) or []
 
@@ -601,7 +652,7 @@ class Carro:
             mundo.ancho,
             mundo.alto,
             mundo.ocupadas(self.agent_id),
-            mundo.bloqueadas_fijas(self.agent_id),
+            self._bloqueadas(mundo),
         )
         if paso is None:
             # Quería moverse y no pudo porque otro agente le tapa el paso.
@@ -612,6 +663,22 @@ class Carro:
         return self.posicion == self._destino
 
     def _avanzar_reservando(self, tick: int, mundo: Mundo) -> bool:
+        """Un paso con rutas en el tiempo (§5); si le está cediendo el paso a otro carro (_ceder_de_frente), el paso
+        va hacia su refugio y no cuenta como llegada. Devuelve True si llegó a su destino."""
+        refugio = self._refugio_vigente(mundo)
+        if refugio is None:
+            return self._avanzar_reservando_a(tick, mundo)
+        if self.posicion == refugio:
+            self._plan = (refugio, [])  # ya está en el refugio: espera ahí, sin plan
+            return False
+        destino, self._destino = self._destino, refugio
+        try:
+            self._avanzar_reservando_a(tick, mundo)
+        finally:
+            self._destino = destino
+        return False
+
+    def _avanzar_reservando_a(self, tick: int, mundo: Mundo) -> bool:
         """Un paso con rutas en el tiempo (§5). Devuelve True si llegó.
 
         Compromiso con el plan: si lo que reservó el tick anterior sigue siendo válido con las
@@ -621,30 +688,94 @@ class Carro:
         vuelve a «esperar un tick más»). Una espera planeada no es bloqueo; BLOQUEO solo si no
         hay ninguna ruta en el tiempo aunque sin otros agentes sí la habría.
         """
-        bloqueadas = mundo.bloqueadas_fijas(self.agent_id) | self._obstaculos(mundo)
+        bloqueadas = self._bloqueadas(mundo) | self._obstaculos(mundo)
         reservas = self._reservas_de_otros(tick, mundo)
         ruta = self._planear(tick - 1, mundo, bloqueadas, reservas)
         vigente = self._plan_vigente(tick, mundo, bloqueadas, reservas)
-        if vigente is not None and (ruta is None or ruta[-1][1] >= vigente[-1][1]):
+        # Con hileras, si ya giró 90° en su celda para salir hacia un lado, sale hacia ese lado: cambiar de plan ahí
+        # era girar otros 90° en el sitio, una media vuelta sin curva
+        girado = getattr(mundo, "hileras", False) and self.orientacion != getattr(self, "_rumbo_llegada", self.orientacion)
+        if vigente is not None and (ruta is None or ruta[-1][1] >= vigente[-1][1] or girado):
             ruta = vigente
         espacial = rutas.bfs(self.posicion, self._destino, mundo.ancho, mundo.alto, bloqueadas)
         if ruta is None:
             if espacial is not None:
                 mundo.registrar_bloqueo(self.agent_id)
                 self._pedir_paso(mundo, bloqueadas, reservas)
+                self._ceder_de_frente(mundo, bloqueadas, espacial)
             return False
         if (espacial is not None and len(ruta) > len(espacial)
-                and ruta[-1][1] > tick + rutas.HORIZONTE):
+                and ruta[-1][1] > tick + _horizonte(mundo)):
             # Solo llega después del horizonte: alguien le tapa el paso todo ese tiempo. Si es
             # un carro en viaje que está justo en su camino, le pide que se haga a un lado.
             self._pedir_paso(mundo, bloqueadas, reservas)
+            self._ceder_de_frente(mundo, bloqueadas, espacial)
 
         self._registrar_desvio(tick, mundo, bloqueadas, reservas)
         celda, _ = ruta[0]
         self._guardar_plan(ruta[1:])
+        if getattr(mundo, "hileras", False):
+            antes = self.orientacion
+            self.orientacion, self._giro = rutas.progreso_de_giro(
+                self.posicion, self.orientacion, ruta, *mundo.costos_de_giro(carro=True), getattr(self, "_giro", None))
+            rutas.anunciar_media_vuelta(self, antes, mundo, carro=True)
         if celda != self.posicion:
             self._mover_a(celda)
         return self.posicion == self._destino
+
+    def _ceder_de_frente(self, mundo: Mundo, bloqueadas: set[Celda], espacial: list[Celda]) -> None:
+        """G realista (F2): dos carros de frente en un pasillo de una celda (rastrojo entre cultivo en pie, o el
+        camino del campo generado) no se pueden rebasar, y con k ticks por celda el desalojo de una celda a la vez
+        no alcanza: el reclamado retrocede una celda y al tick siguiente vuelve a entrar. Cede el que va a la celda
+        donde está el otro (un carro cargado que espera entrar a la bodega mientras otro trata de salir); si no, el
+        vacío; si los dos van igual, el de id mayor. El que cede se va a la celda más cercana que no esté en la ruta
+        del otro y lo espera ahí (_refugio_vigente decide cuándo ya pasó). Sin `real` no hace nada."""
+        if not getattr(getattr(mundo, "config", None), "real", None) or self._refugio is not None or not espacial:
+            return
+        frente = espacial[0]
+        otro_id = next((a for a, (pos, estado) in self._otros_agentes(mundo).items()
+                        if pos == frente and a.startswith("carro_") and estado in VIAJANDO), None)
+        otro = getattr(mundo, "_agentes", {}).get(otro_id)
+        if otro is None or otro._destino is None:
+            return
+        suyo = rutas.bfs(otro.posicion, otro._destino, mundo.ancho, mundo.alto,
+                         otro._bloqueadas(mundo) | otro._obstaculos(mundo))
+        if not suyo or suyo[0] != self.posicion:
+            return  # no van de frente: el otro no necesita pasar por aquí
+        if self._destino == otro.posicion:
+            pass  # va a donde está el otro (la bodega con un carro adentro): no llega hasta que salga, así que cede
+        elif otro._destino == self.posicion:
+            return  # al revés: cede el otro
+        elif (self.carga > 0) != (otro.carga > 0):
+            if self.carga > 0:
+                return  # cede el vacío
+        elif self.agent_id < otro_id:
+            return
+        prohibidas = set(suyo) | {otro.posicion, mundo.bodega} | mundo.ocupadas(self.agent_id)
+        distancia = rutas.distancias(self.posicion, mundo.ancho, mundo.alto, bloqueadas | {otro.posicion})
+        candidatas = [(d, celda) for celda, d in distancia.items() if celda not in prohibidas]
+        if candidatas:
+            self._refugio = (otro_id, min(candidatas)[1], self._tick_actual)
+
+    def _refugio_vigente(self, mundo: Mundo) -> Celda | None:
+        """La celda donde espera mientras le cede el paso a otro carro, o None si ya no hace falta: el otro dejó de
+        viajar, o ya se cruzaron (él no está en su camino y él no pasa por aquí). Tope de 1000 ticks por si acaso."""
+        if self._refugio is None:
+            return None
+        otro_id, celda, desde = self._refugio
+        otro = getattr(mundo, "_agentes", {}).get(otro_id)
+        if (otro is None or otro._destino is None or mundo.estado_de(otro_id) not in VIAJANDO
+                or self._tick_actual - desde > 1000 or self._destino is None):
+            self._refugio = None
+            return None
+        mio = rutas.bfs(self.posicion, self._destino, mundo.ancho, mundo.alto,
+                        self._bloqueadas(mundo) | self._obstaculos(mundo))
+        suyo = rutas.bfs(otro.posicion, otro._destino, mundo.ancho, mundo.alto,
+                         otro._bloqueadas(mundo) | otro._obstaculos(mundo))
+        if (mio is None or otro.posicion not in mio) and (suyo is None or self.posicion not in suyo):
+            self._refugio = None
+            return None
+        return celda
 
     def _guardar_plan(self, plan: list[rutas.PasoEnTiempo]) -> None:
         """Lo que queda de la ruta: se reserva en este tick y se intenta cumplir en el siguiente."""
@@ -660,7 +791,7 @@ class Carro:
         destino, plan = self._plan
         if destino != self._destino or not plan or plan[0][1] != tick or plan[-1][0] != destino:
             return None
-        limite = tick + rutas.HORIZONTE
+        limite = tick + _horizonte(mundo)
         anterior = (self.posicion, tick - 1)
         for celda, t in plan:
             c0, t0 = anterior
@@ -687,10 +818,34 @@ class Carro:
 
         Horizonte + 1 para revisar hasta desde_tick + 1 + HORIZONTE, lo mismo que se reserva.
         """
+        planear = getattr(mundo, "planear_con_rumbo", None)
+        if callable(planear):  # con hileras, A* con rumbo; sin hileras, el BFS de siempre
+            costo_paso, paso_minimo = self._costo_de_paso(mundo)
+            return planear(self.posicion, self.orientacion, self._destino, desde_tick, bloqueadas, reservas,
+                           _horizonte(mundo) + 1, self._permanencia(mundo), carro=True,
+                           ticks_por_paso=self._k(mundo), ya_esperado=max(0, desde_tick - getattr(self, "_llegada_tick", 0)),
+                           costo_paso=costo_paso, paso_minimo=paso_minimo)
         return rutas.bfs_tiempo(
             self.posicion, self._destino, desde_tick, mundo.ancho, mundo.alto,
-            bloqueadas, reservas, rutas.HORIZONTE + 1, self._permanencia(mundo),
+            bloqueadas, reservas, _horizonte(mundo) + 1, self._permanencia(mundo),
         )
+
+    def _k(self, mundo: Mundo) -> int:
+        """G realista (R2): ticks por celda (cargado si lleva grano, vacío si no); 1 sin `real`."""
+        ticks = getattr(mundo, "ticks_por_celda", None)
+        return ticks(self.agent_id, "cargado" if self.carga > 0 else "vacio") if callable(ticks) else 1
+
+    def _costo_de_paso(self, mundo: Mundo):
+        """(costo_paso, paso_minimo) del A* según el suelo (mundo.costo_de_paso); (None, None) si no aplica."""
+        costo = getattr(mundo, "costo_de_paso", None)
+        return costo(self.agent_id, "cargado" if self.carga > 0 else "vacio") if callable(costo) else (None, None)
+
+    def _k_hacia(self, mundo: Mundo, hacia: Celda) -> int:
+        """Ticks de avanzar a la vecina `hacia` según el suelo (mundo.ticks_de_paso); sin eso, `_k`."""
+        ticks = getattr(mundo, "ticks_de_paso", None)
+        if not callable(ticks):
+            return self._k(mundo)
+        return ticks(self.agent_id, "cargado" if self.carga > 0 else "vacio", self.posicion, hacia)
 
     def _permanencia(self, mundo: Mundo) -> int | None:
         """Cuánto se queda en el destino: en la bodega, lo que dura la descarga (después se va,
@@ -714,12 +869,13 @@ class Carro:
         for celda in sorted(mundo.ocupadas(self.agent_id)):
             reservas.setdefault((celda, tick), "ocupada")
 
-        limite = tick + rutas.HORIZONTE + 1
+        limite = tick + _horizonte(mundo) + 1
         por_agente: dict[str, dict[int, Celda]] = {}
         for (celda, t), agente in reservas.items():
             por_agente.setdefault(agente, {})[t] = celda
+        real = getattr(getattr(mundo, "config", None), "real", None)
         for agente, (posicion, estado) in self._otros_agentes(mundo).items():
-            if estado not in QUIETOS:
+            if estado not in QUIETOS and not (real and self._trabado(agente, estado, por_agente, tick)):
                 continue
             suyas = por_agente.get(agente, {})
             celda = posicion
@@ -727,6 +883,18 @@ class Carro:
                 celda = suyas.get(t, celda)
                 reservas.setdefault((celda, t), agente)
         return reservas
+
+    @staticmethod
+    def _trabado(agente: str, estado: str, por_agente: dict[str, dict[int, Celda]], tick: int) -> bool:
+        """G realista (F2): un carro en viaje sin reservas después de `tick` no encontró ruta y sigue en su celda.
+
+        Con k ticks por celda no puede salir en un tick, pero quien actúa antes lo veía ocupado solo este tick,
+        planeaba entrar a su celda en el siguiente y la reservaba; entonces él tampoco podía quedarse para salir y
+        los dos se esperaban para siempre (100 ha con 2+2: un carro en la bodega y otro en su única entrada).
+        Tratado como quieto, el otro ve la celda ocupada todo el horizonte, le pide paso (_pedir_paso) y este se
+        hace a un lado (_ceder_paso)."""
+        return (agente.startswith("carro_") and estado in VIAJANDO
+                and max(por_agente.get(agente, {}), default=tick) <= tick)
 
     def _otros_agentes(self, mundo: Mundo) -> dict[str, tuple[Celda, str]]:
         """{agent_id: (posicion, estado)} de los demás agentes (ids del §3 de la especificación)."""
@@ -798,16 +966,20 @@ class Carro:
         if self._desalojo is not None and reclamante > self.agent_id:
             return  # yo también pedí paso y tengo prioridad
         ocupadas = mundo.ocupadas(self.agent_id)
-        bloqueadas = mundo.bloqueadas_fijas(self.agent_id) | self._obstaculos(mundo)
+        bloqueadas = self._bloqueadas(mundo) | self._obstaculos(mundo)
         libres = [c for c in mundo.vecinos(self.posicion)
                   if c not in ocupadas and c not in bloqueadas and (c, tick) not in de_otros]
         if not libres:
             return
-        horizonte = range(tick, tick + rutas.HORIZONTE + 2)
+        horizonte = range(tick, tick + _horizonte(mundo) + 2)
         # Primero una vecina que nadie usa en todo el horizonte (un hueco a un lado del camino),
         # luego una libre también el tick siguiente; en empate, el orden N, E, S, O.
         mejor = min(libres, key=lambda c: (any((c, t) in de_otros for t in horizonte),
                                            (c, tick + 1) in de_otros))
+        if tick - getattr(self, "_llegada_tick", 0) < self._k_hacia(mundo, mejor):
+            # G realista (R2): todavía no termina de cruzar hacia esa vecina (según su suelo); se hace a un lado
+            # en un tick siguiente
+            return
         self._mover_a(mejor)
         self._guardar_plan([])
 
@@ -822,9 +994,21 @@ class Carro:
 
         reglas = rutas.clasificar_desvio(
             self.posicion, self._destino, tick - 1, mundo.ancho, mundo.alto,
-            bloqueadas, self._obstaculos(mundo), reservas, rutas.HORIZONTE + 1,
+            # con `real` el horizonte de las rutas es de 50 ticks; para solo etiquetar el desvío basta el clásico
+            # (10, ~15 s), que cuesta 5 veces menos (era el 68 % del tiempo de una corrida de G real)
+            bloqueadas, self._obstaculos(mundo), reservas, min(_horizonte(mundo), rutas.HORIZONTE) + 1,
             self._permanencia(mundo),
         )
+        # R13: la ruta se alarga por rodear el cultivo en pie (docs/especificacion_terreno.md §7)
+        if getattr(mundo, "respetar_cultivo", False) and self._destino is not None:
+            con_cultivo = rutas.bfs(self.posicion, self._destino, mundo.ancho, mundo.alto, bloqueadas)
+            manhattan = abs(self.posicion[0] - self._destino[0]) + abs(self.posicion[1] - self._destino[1])
+            # si ya es la más corta posible, rodear el cultivo no la alargó (F2: evita el segundo BFS)
+            if con_cultivo is not None and len(con_cultivo) > manhattan:
+                sin_cultivo = rutas.bfs(self.posicion, self._destino, mundo.ancho, mundo.alto,
+                                        bloqueadas - mundo.cultivo_en_pie())
+                if sin_cultivo is not None and len(con_cultivo) > len(sin_cultivo):
+                    reglas = list(reglas) + [R13_CULTIVO_EN_PIE]
         for regla in reglas:
             if regla not in self._restricciones_del_tramo:
                 self._restricciones_del_tramo.add(regla)
@@ -833,6 +1017,16 @@ class Carro:
                 )
 
     def _reservar(self, tick: int, mundo: Mundo) -> None:
+        """_reservar_a, con el refugio como destino mientras le cede el paso a otro carro (_ceder_de_frente)."""
+        if self._refugio is None:
+            return self._reservar_a(tick, mundo)
+        destino, self._destino = self._destino, self._refugio[1]
+        try:
+            self._reservar_a(tick, mundo)
+        finally:
+            self._destino = destino
+
+    def _reservar_a(self, tick: int, mundo: Mundo) -> None:
         """Reserva lo que queda de su ruta (o su celda, si está quieto) hasta tick + HORIZONTE.
 
         - Si acaba de pasar de un estado quieto a uno de viaje sin moverse (por ejemplo, terminó
@@ -846,7 +1040,7 @@ class Carro:
         )
         if (not self._plan_restante and viajando
                 and self._destino is not None and self.posicion != self._destino):
-            bloqueadas = mundo.bloqueadas_fijas(self.agent_id) | self._obstaculos(mundo)
+            bloqueadas = self._bloqueadas(mundo) | self._obstaculos(mundo)
             reservas = dict(mundo.reservas(excepto=self.agent_id))
             self._guardar_plan(self._planear(tick, mundo, bloqueadas, reservas) or [])
 
@@ -854,7 +1048,15 @@ class Carro:
             # Encerrado: su celda ahora y la de salida desde ya (ver _pedir_paso). Esta reserva sí
             # puede pisar la de quien espera en la salida: es justo lo que lo obliga a moverse.
             salida, self._desalojo = self._desalojo, None
-            mundo.reservar(self.agent_id, [(self.posicion, tick)] + [(salida, t) for t in range(tick, tick + 3)])
+            pasos = [(self.posicion, tick)] + [(salida, t) for t in range(tick, tick + 3)]
+            if getattr(getattr(mundo, "config", None), "real", None) and salida in mundo.vecinos(self.posicion):
+                # G realista (F2): si el carro reclamado ya tenía su celda reservada, la reserva de salida no
+                # quedaba (gana quien reservó primero) y él no se hacía a un lado: en un pasillo de una celda entre
+                # cultivo en pie, dos carros de frente se esperaban para siempre (200 ha con 2+2). Solo si el
+                # reclamado está pegado: forzar la celda de uno lejano lo dejaba sin ruta y sin dónde hacerse a un lado.
+                mundo.reservar(self.agent_id, pasos, forzar=frozenset(pasos[1:]))
+            else:
+                mundo.reservar(self.agent_id, pasos)
             return
 
         # Un tick más de lo que revisa al planear (tick + HORIZONTE): quien actúa antes en el tick
@@ -862,7 +1064,7 @@ class Carro:
         # reserva (si no, puede reservar el destino justo cuando este carro todavía lo usa).
         permanencia = self._permanencia(mundo) if self._plan_restante else None
         pasos = rutas.reservas_de_ruta(
-            self.posicion, self._plan_restante, tick, rutas.HORIZONTE + 1, permanencia
+            self.posicion, self._plan_restante, tick, _horizonte(mundo) + 1, permanencia
         )
         if self.estado == EstadoCarro.DESCARGANDO:
             pasos = self._reservas_de_descarga(tick, mundo) or pasos
@@ -885,11 +1087,11 @@ class Carro:
         horizonte. La ruta real la vuelve a planear al terminar de descargar.
         """
         deposito = tick + self._ticks_restantes + 1  # ese tick todavía sigue en la bodega
-        limite = tick + rutas.HORIZONTE + 1
+        limite = tick + _horizonte(mundo) + 1
         estancia = [(self.posicion, t) for t in range(tick, min(deposito, limite) + 1)]
         if deposito >= limite:
             return estancia
-        bloqueadas = mundo.bloqueadas_fijas(self.agent_id) | self._obstaculos(mundo)
+        bloqueadas = self._bloqueadas(mundo) | self._obstaculos(mundo)
         salida = rutas.bfs_tiempo(
             self.posicion, mundo.base_de(self.agent_id), deposito, mundo.ancho, mundo.alto,
             bloqueadas, self._reservas_de_otros(tick, mundo), limite - deposito,
@@ -904,6 +1106,8 @@ class Carro:
             raise ValueError(f"{self.agent_id}: movimiento no válido de {self.posicion} a {celda}")
         self.orientacion = ORIENTACION[delta]
         self.posicion = celda
+        self._rumbo_llegada = self.orientacion  # para no voltearse en su celda con dos giros de 90° seguidos
+        self._volteo = None
 
     # ---------------------------------------------------------- auxiliares
 
@@ -919,6 +1123,12 @@ class Carro:
         return (self._politica(mundo)["asignacion"] == "subasta"
                 or getattr(config, "num_carros", 1) > 1)
 
+    def _bloqueadas(self, mundo: Mundo) -> set[Celda]:
+        """Lo que el carro no puede pisar ahora: con mapa, las fijas más el cultivo en pie (R12, R13); si el
+        mundo no lo sabe (dobles de prueba), las fijas de siempre."""
+        para = getattr(mundo, "bloqueadas_para", None)
+        return para(self.agent_id) if callable(para) else mundo.bloqueadas_fijas(self.agent_id)
+
     @staticmethod
     def _obstaculos(mundo: Mundo) -> set[Celda]:
         return {tuple(celda) for celda in getattr(mundo, "obstaculos", ())}
@@ -926,6 +1136,176 @@ class Carro:
     def _reserva(self, mundo: Mundo) -> float:
         combustible = getattr(getattr(mundo, "config", None), "combustible", None) or {}
         return combustible.get("reserva", RESERVA_POR_DEFECTO)
+
+    def _en_marcha(self, tick: int, mundo: Mundo, cosechadora: str) -> bool:
+        """H6, descarga en marcha (como Machine Sync o Raven Cart Automation). Devuelve True si ya decidió qué hacer
+        este tick; False = el comportamiento de siempre (transferencia detenida).
+
+        - El carro busca una «cita»: una celda de rastrojo o camino junto a lo que ella va a cosechar de corrido (en
+          una pasada o en la cabecera), a un lado o en diagonal pero nunca delante ni detrás de su paso, desde la
+          que pueda acompañarla al menos TRAMO_MINIMO_EN_MARCHA celdas y a la que llegue antes que ella. Ahí la
+          espera apuntando como ella.
+        - Cuando ella pasa junto a la cita, el carro queda RECIBIENDO_EN_MARCHA con ese desfase y copia cada paso
+          que ella da: así la acompaña en línea recta, en las esquinas y en la escalera de un borde en diagonal.
+          Cada tick ella le pasa grano. Si el carro pierde el paso (la celda que le toca está en pie, ocupada o ella
+          da la vuelta), vuelve a buscar cita o a la transferencia de siempre."""
+        recibiendo = self.estado == EstadoCarro.RECIBIENDO_EN_MARCHA
+        if (mundo.estado_de(cosechadora) not in ("COSECHANDO", "YENDO_A_CAMPO")
+                or not mundo.espera_descarga_de(cosechadora, self.agent_id)):
+            if recibiendo:
+                self.estado = EstadoCarro.YENDO_A_COSECHADORA
+            return False
+        h = mundo.posicion(cosechadora)
+        tramos = mundo.tramos_por_delante(cosechadora)
+        cosechando = mundo.estado_de(cosechadora) == "COSECHANDO"
+        # lo que va cosechando de corrido desde donde está (si lo hay)
+        actual = tramos[0][0] if tramos and tramos[0][1] == 1 and cosechando else None
+        prohibidas = (self._bloqueadas(mundo) | self._obstaculos(mundo) | {mundo.bodega}
+                      | mundo.ocupadas(self.agent_id))
+
+        # G realista: la cita no puede estar en el paso del traslado de la cosechadora. Con k ticks por celda ella llega
+        # después de lo que estima la cita y el carro, estacionado en su camino, la encerraba (los dos esperando: ella
+        # a pasar, él a que se llenara; seeds 7-9 de G real con descarga en marcha). Sin `real` no cambia (regresión
+        # de G en marcha); el defecto ahí es latente y no apareció en sus 80 corridas verificadas.
+        paso = self._paso_de(mundo, cosechadora) if getattr(mundo.config, "real", None) is not None else set()
+
+        def lado_libre(celda: Celda) -> bool:
+            return (0 <= celda[0] < mundo.ancho and 0 <= celda[1] < mundo.alto and celda not in prohibidas
+                    and celda not in paso)
+
+        def acompana(cadena: list[Celda], desde: int, desfase: Celda) -> int:
+            """Cuántas celdas seguidas de `cadena` (desde la `desde`) puede acompañarla con ese desfase: la celda que
+            le toca libre y nunca delante ni detrás de ella."""
+            n = 0
+            for i in range(desde, len(cadena)):
+                celda = (cadena[i][0] + desfase[0], cadena[i][1] + desfase[1])
+                if not lado_libre(celda) and celda != self.posicion:
+                    break
+                if i + 1 < len(cadena):
+                    p = (cadena[i + 1][0] - cadena[i][0], cadena[i + 1][1] - cadena[i][1])
+                    if desfase == p or desfase == (-p[0], -p[1]):
+                        break
+                n += 1
+            return n
+
+        if recibiendo:
+            # ella ya dio su paso este tick (actúa antes que los carros): el carro copia el paso para seguir junto
+            desfase = getattr(self, "_desfase", None)
+            objetivo = (h[0] + desfase[0], h[1] + desfase[1]) if desfase else None
+            siguiente = (actual[0][0] - h[0], actual[0][1] - h[1]) if actual else None
+            if (objetivo is not None and siguiente is not None
+                    and desfase != siguiente and desfase != (-siguiente[0], -siguiente[1])):
+                if self.posicion == objetivo:
+                    return True  # ella todavía cruza su celda: van juntos
+                if (abs(objetivo[0] - self.posicion[0]) + abs(objetivo[1] - self.posicion[1]) == 1
+                        and lado_libre(objetivo) and (objetivo, tick) not in mundo.reservas(excepto=self.agent_id)):
+                    self._mover_a(objetivo)
+                    self.objetivo = self._destino = objetivo
+                    self._plan = (None, [])
+                    return True
+            self.estado = EstadoCarro.YENDO_A_COSECHADORA  # perdió el paso: vuelve a buscar cita o a lo de siempre
+            self._desfase = None
+
+        if actual is not None:
+            # junto a ella justo antes de su paso: empieza a recibir si puede acompañarla
+            d = (self.posicion[0] - h[0], self.posicion[1] - h[1])
+            if max(abs(d[0]), abs(d[1])) == 1 and acompana([h] + actual, 0, d) >= 2:
+                rumbo = ORIENTACION[(actual[0][0] - h[0], actual[0][1] - h[1])]
+                if not self._apuntar(rumbo, tick, mundo):
+                    self.estado = EstadoCarro.ESPERANDO_TRANSFERENCIA  # dando la vuelta en K: la deja pasar
+                    return True
+                self.estado = EstadoCarro.RECIBIENDO_EN_MARCHA
+                self._desfase = d
+                self.objetivo = self._destino = self.posicion
+                self._plan = (None, [])
+                return True
+
+        # cita: la primera celda de lo que ella va a cosechar de corrido junto a la que el carro llega antes que ella
+        # y desde la que puede acompañarla; la espera apuntando como ella va a pasar
+        dist = rutas.distancias(self.posicion, mundo.ancho, mundo.alto, prohibidas - {self.posicion})
+        mejor = None
+        for cadena, llegada in tramos:
+            for i, celda in enumerate(cadena):
+                if len(cadena) - i < TRAMO_MINIMO_EN_MARCHA:
+                    break  # le queda muy poco de ese tramo: mejor esperarla en el siguiente
+                j = llegada + i
+                for desfase in _DESFASES:
+                    cita = (celda[0] + desfase[0], celda[1] + desfase[1])
+                    if not (lado_libre(cita) or cita == self.posicion) or dist.get(cita, j) > j - 1:
+                        continue
+                    n = acompana(cadena, i, desfase)
+                    if n < TRAMO_MINIMO_EN_MARCHA:
+                        continue
+                    clave = (-n, abs(desfase[0]) + abs(desfase[1]), cita)  # más largo; de lado antes que en diagonal
+                    if mejor is None or clave < mejor[0]:
+                        sig = cadena[i + 1]
+                        mejor = (clave, cita, ORIENTACION[(sig[0] - celda[0], sig[1] - celda[1])])
+                if mejor is not None:
+                    break  # la primera celda del recorrido con cita posible
+            if mejor is not None:
+                break
+        if mejor is None:
+            return False
+        _, cita, rumbo = mejor
+        if self.posicion == cita:
+            self.estado = EstadoCarro.ESPERANDO_TRANSFERENCIA
+            self._apuntar(rumbo, tick, mundo)
+            self.objetivo = self._destino = cita
+            self._plan = (None, [])
+            return True
+        self.estado = EstadoCarro.YENDO_A_COSECHADORA
+        self.objetivo = self._destino = cita
+        self._avanzar(tick, mundo)
+        return True
+
+    def _apuntar(self, rumbo: str, tick: int, mundo: Mundo) -> bool:
+        """Deja el carro apuntando a `rumbo` en su celda (la cita de la descarga en marcha). Un giro de 90° es
+        inmediato, como en las esquinas; si apunta al revés da una vuelta en K: tarda la media vuelta de
+        `costos_de_giro` y su curva va al log para Unity (antes se volteaba en un tick, en el sitio). Devuelve True
+        cuando ya apunta a `rumbo`."""
+        if self.orientacion == rumbo:
+            self._volteo = None
+            return True
+        if rutas.opuesto(self.orientacion) != rumbo or not getattr(mundo, "hileras", False):
+            self.orientacion, self._volteo = rumbo, None
+            return True
+        necesarios = max(1, mundo.costos_de_giro(carro=True)[1])
+        volteo = getattr(self, "_volteo", None)
+        if volteo is None or volteo[0] != rumbo:
+            trayectoria = getattr(mundo, "trayectoria_vuelta_k", None)
+            if callable(trayectoria):
+                puntos = trayectoria(self.posicion, self.orientacion, carro=True)
+                if len(puntos) >= 2:
+                    mundo.registrar_trayectoria(self.agent_id, "vuelta", puntos, necesarios)
+            volteo = (rumbo, tick)
+        self._volteo = volteo
+        if tick - volteo[1] + 1 >= necesarios:
+            self.orientacion, self._volteo = rumbo, None
+            return True
+        return False
+
+    def _fuera_del_paso(self, mundo: Mundo, paso: set[Celda], prohibidas: set[Celda]) -> list[Celda]:
+        """La celda más cercana (BFS por donde el carro puede andar) que no está en `paso`; [] si no hay."""
+        vistos = {self.posicion}
+        frente = [self.posicion]
+        while frente:
+            siguiente = []
+            for celda in frente:
+                for v in mundo.vecinos(celda):
+                    if v in vistos or v in prohibidas:
+                        continue
+                    if v not in paso:
+                        return [v]
+                    vistos.add(v)
+                    siguiente.append(v)
+            frente = sorted(siguiente)
+        return []
+
+    @staticmethod
+    def _paso_de(mundo: Mundo, cosechadora: str) -> set[Celda]:
+        """Lo que la cosechadora necesita libre para su traslado (mundo.paso_de); vacío en mundos de prueba."""
+        paso_de = getattr(mundo, "paso_de", None)
+        return paso_de(cosechadora) if callable(paso_de) else set()
 
     @staticmethod
     def _siguiente_del_camino(mundo: Mundo, cosechadora: str, celda: Celda) -> set[Celda]:

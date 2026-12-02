@@ -44,13 +44,26 @@ ESTRATEGIAS = {
 }
 
 
+# M1 (docs/especificacion_mejoras.md): el aviso lo decide una tabla aprendida (Q-learning o SARSA) en vez del
+# umbral fijo; lo demás es la estrategia anticipada (subasta, sin atender desde la bodega ni encadenar), así
+# que la comparación pareada contra "anticipada" aísla lo que aporta el aprendizaje. El umbral 0.7 queda
+# como respaldo en los estados que la tabla no conoce. Necesitan la tabla entrenada
+# (tools/entrenar_despacho.py); por eso no están en ESTRATEGIAS, que corre en cualquier escenario.
+ESTRATEGIAS_APRENDIDAS = {
+    algoritmo: {"politica": {"asignacion": "subasta", "umbral_aviso": 0.7, "atender_desde_bodega": False,
+                             "encadenar_servicios": False, "aviso": algoritmo}}
+    for algoritmo in ("qlearning", "sarsa")
+}
+TODAS_LAS_ESTRATEGIAS = {**ESTRATEGIAS, **ESTRATEGIAS_APRENDIDAS}
+
+
 def aplicar_estrategia(config: dict, estrategia: str) -> dict:
     """Copia de `config` con la estrategia aplicada: mezcla cada sección de la estrategia sobre la de la
     configuración (las claves que la estrategia no menciona se conservan). Error claro si no existe."""
-    if estrategia not in ESTRATEGIAS:
-        raise ValueError(f"estrategia {estrategia!r} no es una de {list(ESTRATEGIAS)}")
+    if estrategia not in TODAS_LAS_ESTRATEGIAS:
+        raise ValueError(f"estrategia {estrategia!r} no es una de {list(TODAS_LAS_ESTRATEGIAS)}")
     nueva = dict(config)
-    for seccion, cambios in ESTRATEGIAS[estrategia].items():
+    for seccion, cambios in TODAS_LAS_ESTRATEGIAS[estrategia].items():
         nueva[seccion] = {**(config.get(seccion) or {}), **cambios}
     return nueva
 
@@ -60,7 +73,9 @@ METRICAS_RESUMEN = [
     "tiempo_completacion", "tiempo_ocioso_cosechadora", "porcentaje_ocioso", "espera_promedio_por_ciclo",
     "distancia_total", "distancia_cosechadora_carro_promedio", "utilizacion_carro", "ticks_bloqueados",
     "num_ciclos", "tiempo_ocioso_total", "combustible_usado", "restricciones", "respuesta_promedio",
-    "costo_total",
+    "costo_total", "metros_carro_rastrojo", "metros_carro_cultivo", "metros_carro_camino",
+    "eficiencia_campo", "entradas_de_lado", "pasos_sobre_cultivo", "vueltas_instantaneas",
+    "grano_en_marcha", "descargas_en_marcha",
 ]
 
 # Sentido de cada métrica al comparar contra la línea base (decisión del 2026-11-16, ampliada el
@@ -76,6 +91,12 @@ SENTIDO_METRICAS = {
     "combustible_usado": "menor", "combustible_comprado": "menor", "recargas": "neutro",
     "combustible_minimo": "neutro", "restricciones": "menor", "servicios": "neutro",
     "propuestas_por_servicio": "neutro", "respuesta_promedio": "menor", "costo_total": "menor",
+    "metros_carro_rastrojo": "menor", "metros_carro_cultivo": "menor", "metros_carro_camino": "neutro",
+    "porcentaje_carro_rastrojo": "menor",
+    # hileras: realismo del movimiento (menos es mejor) y eficiencia de campo (más es mejor)
+    "eficiencia_campo": "mayor", "entradas_de_lado": "menor", "pasos_sobre_cultivo": "menor",
+    "vueltas_instantaneas": "menor",
+    "grano_en_marcha": "mayor", "descargas_en_marcha": "neutro", "ticks_en_marcha": "neutro",
 }
 VEREDICTOS = ("mejora", "empeora", "igual", "no concluyente", "informativa", "sin datos")
 

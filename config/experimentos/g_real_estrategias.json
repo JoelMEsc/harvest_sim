@@ -1,0 +1,9 @@
+{
+  "nombre": "g_real_estrategias",
+  "descripcion": "G realista (R5): máquinas reales con fuentes (S7 700, Kinze 1121 + 8R 410), tick de 1.44 s, grano en kg con mapa de rendimiento por seed y combustible por tiempo. 4 estrategias × transferencia detenida contra descarga en marcha × 20 seeds.",
+  "escenarios": ["config/escenario_g_real.json"],
+  "estrategias": ["base", "subasta", "anticipada", "anticipada_plus"],
+  "barrido": {"politica.descarga_en_marcha": [false, true]},
+  "seeds": {"desde": 0, "cantidad": 20},
+  "metrica": "tiempo_ocioso_total"
+}

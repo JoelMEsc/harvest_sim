@@ -1,0 +1,9 @@
+{
+  "nombre": "g_real_sens_rendimiento",
+  "descripcion": "G realista, sensibilidad al rendimiento (supuesto de 4.5 t/ha): 3, 4.5 y 6 t/ha (rango del SIAP en Los Altos de Jalisco) con anticipada_plus × 10 seeds.",
+  "escenarios": ["config/escenario_g_real.json"],
+  "estrategias": ["anticipada_plus"],
+  "barrido": {"real.factores.cultivo.rendimiento": [0.6667, 1.0, 1.3333]},
+  "seeds": {"desde": 0, "cantidad": 10},
+  "metrica": "tiempo_completacion"
+}

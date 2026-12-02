@@ -1,0 +1,9 @@
+{
+  "nombre": "g_real_sens_carro",
+  "descripcion": "G realista, sensibilidad a la velocidad del carro (supuestos de 15 km/h vacío y 10 cargado). Con ticks de 1.44 s solo hay velocidades de 30/k km/h, así que se compara 15/10 contra 10/7.5 (factor 2/3), no ±20 %. anticipada_plus × 10 seeds.",
+  "escenarios": ["config/escenario_g_real.json"],
+  "estrategias": ["anticipada_plus"],
+  "barrido": {"real.factores.carro.velocidad_vacio": [0.6667, 1.0], "real.factores.carro.velocidad_cargado": [0.75, 1.0]},
+  "seeds": {"desde": 0, "cantidad": 10},
+  "metrica": "tiempo_ocioso_total"
+}
