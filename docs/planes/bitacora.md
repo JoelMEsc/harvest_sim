@@ -265,3 +265,8 @@
   - EditMode 115/115 y PlayMode 17/17, con las 2 pruebas de punta a punta pasando con el servidor real.
   - Encontrado al probar: el relleno `escenario_a` del selector se tomaba por elección previa (corregido); el encuadre de la vista previa suponía un campo chico (prueba corregida).
   - Captura en `docs/figuras/unity/selector_escenarios.jpg`. **Plan completo.**
+- **2026-12-02, RF regenerado después de #64:**
+  - 7 recomendaciones en ~1.5 h de reloj (dos a la vez, 11 procesos cada una).
+  - Cambian las dos con plazo: 100 ha en 1 día → 3+3 (2+2 tarda 10.09 h); 200 ha en 2 días → 3+2 (4+3 empatada). Sin plazo, 1+1 en todos.
+  - La estimación se queda corta hasta 34 % en 200 ha y el cálculo tarda ~3 veces más que antes de #64: los dos quedan como seguimiento.
+  - `docs/resultados_finanzas.md` sin el aviso de números viejos.

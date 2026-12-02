@@ -73,8 +73,8 @@ python tools/kml_a_mapa.py --figura                                             
 
 **Recomendación de flota** (detalle en [`docs/resultados_finanzas.md`](docs/resultados_finanzas.md)):
 - **Sin plazo gana la flota mínima (1+1)** en 25, 50, 100 y 200 ha (en 200 ha tarda 5 días). Con cobro por hora, una flota más grande paga casi las mismas horas-máquina, más el tiempo ocioso, y solo ahorra unas toneladas de pérdida.
-- **Lo que decide es el plazo:** 100 ha en 1 día → 2+2; 200 ha en 2 días → 4+3 (o 3+2, empatadas). Con jornadas de 8 o 12 h la recomendación cambia.
-- **La ganancia de la cosecha ronda 18 000–20 000 MXN/ha** con cualquier flota recomendada. A los precios de noviembre de 2026 y con 4.5 t/ha, el ciclo completo deja pérdida: el punto de equilibrio está en ~11.4 t/ha, como en FIRA.
+- **Lo que decide es el plazo:** 100 ha en 1 día → 3+3; 200 ha en 2 días → 3+2 (o 4+3, empatadas). Con jornadas de 8 o 12 h la recomendación cambia.
+- **La ganancia de la cosecha ronda 17 700–20 200 MXN/ha** con cualquier flota recomendada. A los precios de noviembre de 2026 y con 4.5 t/ha, el ciclo completo deja pérdida: el punto de equilibrio está en ~11.4 t/ha, como en FIRA.
 
 **Terreno real, escenario G** (detalle en [`docs/resultados_terreno.md`](docs/resultados_terreno.md)): en El Pueblito el despacho anticipado baja el ocio de las cosechadoras un 52 % (55 % con `anticipada_plus`) y el costo J un 28 %, porque los traslados desde la bodega son largos. Respetar el cultivo en pie (R13) cuesta entre 1.4 % y 2.2 % más de tiempo, y evita que los carros con despacho anticipado pasen hasta 864 m sobre maíz sin cosechar. El relieve (pendiente media de 1.5 %) sube el combustible un 1.6 % con el factor por defecto. 340 corridas; con R13, 0 colisiones, 0 salidas del predio y 0 m de carro sobre cultivo.
 
