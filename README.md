@@ -86,10 +86,10 @@ La terminal imprime la flota recomendada, la ganancia de cada flota en pesos con
 **5. Verlo en 3D con Unity** (dos programas a la vez):
 
 1. Terminal 1: `bash scripts/servidor.sh`. Responde en http://127.0.0.1:8000/api/salud y tiene documentación en `/docs`.
-2. Abre [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) con Unity 6000.3.7f1. Usa la rama `main`, con cámaras, modo noche y minimapa.
+2. Abre [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) con Unity 6000.3.7f1. Usa la rama `dev`, con cámaras, modo noche, minimapa y filtros de visualización.
 3. Abre la escena `Assets/Scenes/HarvestPlayback.unity` y pulsa **Play**.
 4. Pulsa **Simular**: «El Pueblito · máquinas reales» ya viene elegido.
-   - Teclas: `H` muestra todos los controles, `1`–`7` cambian de cámara, `N` activa el modo noche y `M` el minimapa.
+   - Teclas: `H` muestra todos los controles, `1`–`7` cambian de cámara, `N` activa el modo noche, `M` el minimapa y `V` los filtros de accesibilidad.
    - **Campo nuevo** simula un campo propio o pide la recomendación de flota, con su dashboard.
 
 **6. Desde Telegram** (opcional):

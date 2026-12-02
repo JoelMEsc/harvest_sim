@@ -5,7 +5,7 @@
 > - Cómo está hecho por dentro: [`especificacion_primera_entrega.md`](especificacion_primera_entrega.md), [`especificacion_segunda_entrega.md`](especificacion_segunda_entrega.md) y [`especificacion_terreno.md`](especificacion_terreno.md).
 > - Para seguir desarrollando: [`estado_y_pendientes.md`](estado_y_pendientes.md).
 >
-> Verificado el 2 de diciembre de 2026 con `development` de harvest_sim y `main` de harvest-simu-visualization.
+> Verificado el 2 de diciembre de 2026 con `development` de harvest_sim y `dev` de harvest-simu-visualization.
 
 ## 1. Qué hace
 
@@ -178,7 +178,7 @@ El servidor guarda las recomendaciones en memoria: si se reinicia, se pierden.
 
 ## 7. Unity (3D)
 
-Proyecto aparte: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) (Unity **6000.3.7f1**, URP). Usa la rama `main`, que trae lo más nuevo: cámaras, modo noche, minimapa y roca escaneada.
+Proyecto aparte: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) (Unity **6000.3.7f1**, URP). Usa la rama `dev`, que trae lo más nuevo: cámaras, modo noche, minimapa, rocas escaneadas y filtros de visualización.
 
 ### 7.1 Abrir y reproducir
 
@@ -218,13 +218,14 @@ Los datos del panel son el largo y el ancho (m), el plazo en días (vacío = sin
 | Clic derecho y rueda | Mirar y acercar |
 | `M` | Muestra u oculta el minimapa |
 | `N` | Modo noche |
+| `V` | Filtros de visualización (7.4) |
 
 - **Velocidad:** se elige en el panel: 1, 4, 8, 16, 32, 64 o 128 ticks/s. Las dos últimas sirven para G realista.
 - **Seguir una máquina:** clic sobre el vehículo o sobre su tarjeta.
 
-### 7.4 Filtros de visualización (en preparación)
+### 7.4 Filtros de visualización (accesibilidad)
 
-En la rama local `rocas-y-filtros`, todavía sin subir, la tecla `V` abre un panel de accesibilidad. Afecta a toda la escena, incluido el minimapa, y los ajustes se guardan entre sesiones.
+La tecla `V` abre un panel de accesibilidad. Afecta a toda la escena, incluido el minimapa, y los ajustes se guardan entre sesiones.
 - **Ajustes:** brillo, contraste, saturación (hasta escala de grises), invertir colores, ayuda para daltonismo (protanopía, deuteranopía y tritanopía) y tamaño de la interfaz.
 - **Atajos:** «Normal» y «Alto contraste».
 
