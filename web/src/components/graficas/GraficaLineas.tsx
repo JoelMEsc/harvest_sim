@@ -27,6 +27,7 @@ interface PropsGraficaLineas {
   series: SerieLinea[]
   altura?: number
   etiquetaX?: string
+  mostrarPuntos?: boolean
   formatoX?: (v: string | number) => string
   formatoY?: (v: number) => string
 }
@@ -36,6 +37,7 @@ export function GraficaLineas({
   claveX,
   series,
   altura = 260,
+  mostrarPuntos = false,
   formatoX,
   formatoY,
 }: PropsGraficaLineas) {
@@ -65,7 +67,12 @@ export function GraficaLineas({
       style={{ height: altura }}
     >
       <LineChart data={datos} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid
+          strokeDasharray="3 3"
+          vertical={false}
+          stroke="var(--border)"
+          strokeOpacity={0.85}
+        />
         <XAxis
           dataKey={claveX}
           tickLine={false}
@@ -91,7 +98,8 @@ export function GraficaLineas({
             stroke={`var(--color-${s.clave})`}
             strokeWidth={2}
             strokeDasharray={s.punteada ? '5 4' : undefined}
-            dot={false}
+            dot={mostrarPuntos ? { r: 3.5, strokeWidth: 1.5 } : false}
+            activeDot={{ r: 5 }}
             connectNulls
             isAnimationActive={false}
           />

@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   Trash2,
   Users,
   Zap,
@@ -46,6 +47,7 @@ import { api, ErrorApi } from '@/lib/api'
 import {
   etiquetaEstrategia,
   formatoEntero,
+  formatoGrano,
   formatoHora,
   formatoRelojCampo,
 } from '@/lib/formato'
@@ -63,7 +65,7 @@ export function EnVivo() {
   const { sesion } = useParams<{ sesion?: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { conectado } = useServidorLocal()
+  const { conectado, estado: estadoServidor, base, reintentar } = useServidorLocal()
 
   // Formulario de nueva sesión
   const [escenario, setEscenario] = useState('')
@@ -153,13 +155,32 @@ export function EnVivo() {
         {!conectado && (
           <Alert variant="destructive">
             <AlertTriangle className="size-4" />
-            <AlertTitle>Servidor local apagado</AlertTitle>
-            <AlertDescription>
-              Inicia FastAPI con{' '}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-xs text-foreground">
-                bash scripts/servidor.sh
-              </code>{' '}
-              para crear o conectarte a sesiones en vivo.
+            <AlertTitle>
+              {estadoServidor === 'verificando'
+                ? 'Buscando servidor local FastAPI…'
+                : 'Servidor local apagado'}
+            </AlertTitle>
+            <AlertDescription className="space-y-2">
+              <p>
+                Las sesiones en vivo requieren el servidor FastAPI corriendo en{' '}
+                <code className="font-mono text-xs">{base}</code>. Sin servidor
+                local no es posible abrir nuevas sesiones por WebSocket.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <code className="rounded bg-background/80 px-2 py-1 font-mono text-xs text-foreground">
+                  bash scripts/servidor.sh
+                </code>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 bg-background text-xs text-foreground"
+                  onClick={() => void reintentar()}
+                >
+                  <RefreshCw className="size-3" />
+                  Reintentar conexión
+                </Button>
+              </div>
             </AlertDescription>
           </Alert>
         )}
@@ -349,10 +370,16 @@ export function EnVivo() {
   }
 
   // Vista 2: Sala en vivo conectada por WS
+  const esRealVivo = (estado.mundo?.segundos_por_tick ?? 0) > 0
   const relojSeg =
     estado.mundo?.segundos_por_tick != null
       ? estado.tick * estado.mundo.segundos_por_tick
       : null
+  const sinConexionWs =
+    !estado.mundo &&
+    (!conectado ||
+      estado.conexion === 'error' ||
+      estado.conexion === 'cerrada')
 
   return (
     <div className="space-y-5">
@@ -441,8 +468,8 @@ export function EnVivo() {
         />
         <TarjetaKpi
           titulo="Cosechado / Entregado"
-          valor={`${formatoEntero(estado.cosechadoTotal)} / ${formatoEntero(estado.entregadoTotal)}`}
-          subtitulo="Unidades de grano"
+          valor={`${formatoGrano(estado.cosechadoTotal, esRealVivo, true)} / ${formatoGrano(estado.entregadoTotal, esRealVivo, true)}`}
+          subtitulo={esRealVivo ? 'Toneladas de maíz' : 'Unidades de grano'}
           acento="ambar"
         />
         <TarjetaKpi
@@ -462,8 +489,32 @@ export function EnVivo() {
                 mundo={estado.mundo}
                 celdasCosechadas={estado.celdasCosechadas}
                 agentes={estado.agentes}
+                esReal={esRealVivo}
                 alturaMax={480}
               />
+            ) : sinConexionWs ? (
+              <div className="py-8">
+                <EstadoVacio
+                  titulo="No se pudo conectar con la sesión en vivo"
+                  descripcion={`No hay respuesta del servidor local (${base}) o la sesión "${sesion}" ya finalizó. Inicia FastAPI para transmitir en tiempo real.`}
+                  comando="bash scripts/servidor.sh"
+                  accion={
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void reintentar()}
+                      >
+                        <RefreshCw className="mr-1.5 size-3.5" />
+                        Reintentar
+                      </Button>
+                      <Button asChild size="sm">
+                        <Link to="/en-vivo">Volver a sesiones en vivo</Link>
+                      </Button>
+                    </div>
+                  }
+                />
+              </div>
             ) : (
               <div className="flex h-[380px] flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-6 animate-spin text-primary" />

@@ -34,6 +34,7 @@ import {
   formatoHoras,
   formatoMXN,
   formatoPorcentaje,
+  horasRealesCorrida,
 } from '@/lib/formato'
 import type { Corrida } from '@/types/datos'
 
@@ -388,12 +389,15 @@ export function Corridas() {
                         {c.mundo.num_cosechadoras}C + {c.mundo.num_carros}T
                       </TableCell>
                       <TableCell className="text-right font-mono text-xs">
-                        <div>{formatoEntero(c.metricas.tiempo_completacion)} t</div>
-                        {c.reales?.horas != null && (
-                          <div className="text-[11px] text-muted-foreground">
-                            {formatoHoras(c.reales.horas)}
-                          </div>
-                        )}
+                        <div>{formatoEntero(c.metricas.tiempo_completacion)} ticks</div>
+                        {(() => {
+                          const h = horasRealesCorrida(c)
+                          return h != null ? (
+                            <div className="text-[11px] text-muted-foreground">
+                              {formatoHoras(h)}
+                            </div>
+                          ) : null
+                        })()}
                       </TableCell>
                       <TableCell className="text-right font-mono text-xs">
                         {formatoPorcentaje(c.metricas.porcentaje_ocioso)}

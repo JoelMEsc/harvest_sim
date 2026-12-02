@@ -11,7 +11,11 @@ import {
 import { MapaCampo, type AgenteMapa } from '@/components/mapa/MapaCampo'
 import { EstadoVacio } from '@/components/comun/EstadoVacio'
 import { obtenerReplay } from '@/lib/firestore'
-import { formatoEntero, formatoRelojCampo } from '@/lib/formato'
+import {
+  formatoDuracionHM,
+  formatoEntero,
+  formatoRelojCampo,
+} from '@/lib/formato'
 
 interface PropsReproductorReplay {
   corridaId: string
@@ -20,6 +24,7 @@ interface PropsReproductorReplay {
 }
 
 const VELOCIDADES = [1, 2, 4, 8, 16, 32]
+const LARGO_ESTELA = 15
 
 export function ReproductorReplay({
   corridaId,
@@ -37,6 +42,7 @@ export function ReproductorReplay({
   const [velocidad, setVelocidad] = useState(4)
 
   const totalCuadros = replay?.cuadros.length ?? 0
+  const esReal = segundosPorTick != null && segundosPorTick > 0
 
   useEffect(() => {
     if (!reproduciendo || totalCuadros === 0) return
@@ -79,10 +85,29 @@ export function ReproductorReplay({
         capacidad: meta.capacidad,
         x: tuple[0],
         y: tuple[1],
-        estado: replay.estados[tuple[2]] ?? 'ACTIVO',
+        estado: replay.estados[tuple[2]] ?? '?',
         carga: tuple[3],
       }
     })
+  }, [replay, indice, totalCuadros])
+
+  // Estelas de las últimas ~15 posiciones por agente para orientación y rastro
+  const estelas = useMemo<Record<string, [number, number][]>>(() => {
+    if (!replay || totalCuadros === 0) return {}
+    const fin = Math.min(indice, totalCuadros - 1)
+    const inicio = Math.max(0, fin - (LARGO_ESTELA - 1))
+    const mapa: Record<string, [number, number][]> = {}
+    replay.agentes.forEach((meta, idx) => {
+      const pts: [number, number][] = []
+      for (let i = inicio; i <= fin; i++) {
+        const tuple = replay.cuadros[i]?.a[idx]
+        if (tuple && tuple[0] >= 0 && tuple[1] >= 0) {
+          pts.push([tuple[0], tuple[1]])
+        }
+      }
+      mapa[meta.id] = pts
+    })
+    return mapa
   }, [replay, indice, totalCuadros])
 
   if (replayTrozos <= 0) {
@@ -114,6 +139,7 @@ export function ReproductorReplay({
 
   const cuadroActual = replay.cuadros[Math.min(indice, totalCuadros - 1)]
   const tickActual = cuadroActual?.t ?? 0
+  const tickFinal = replay.cuadros[totalCuadros - 1]?.t ?? tickActual
 
   return (
     <div className="space-y-4">
@@ -121,9 +147,11 @@ export function ReproductorReplay({
         mundo={replay.mundo}
         celdasCosechadas={celdasAcumuladas}
         agentes={agentesActuales}
+        estelas={estelas}
+        esReal={esReal}
       />
 
-      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-3.5 sm:flex-row sm:items-center">
         <div className="flex items-center gap-2">
           <Button
             size="icon"
@@ -165,11 +193,11 @@ export function ReproductorReplay({
             }}
             aria-label="Línea de tiempo del replay"
           />
-          <div className="flex justify-between font-mono text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px] text-muted-foreground">
             <span>
-              Tick {formatoEntero(tickActual)}
-              {segundosPorTick
-                ? ` (${formatoRelojCampo(tickActual * segundosPorTick)})`
+              Tick {formatoEntero(tickActual)} / {formatoEntero(tickFinal)}
+              {esReal
+                ? ` · ${formatoRelojCampo(tickActual * segundosPorTick)} (${formatoDuracionHM(tickActual * segundosPorTick)} / ${formatoDuracionHM(tickFinal * segundosPorTick)})`
                 : ''}
             </span>
             <span>

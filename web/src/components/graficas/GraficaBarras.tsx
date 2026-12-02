@@ -63,7 +63,12 @@ export function GraficaBarras({
       style={{ height: altura }}
     >
       <BarChart data={datos} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid
+          strokeDasharray="3 3"
+          vertical={false}
+          stroke="var(--border)"
+          strokeOpacity={0.85}
+        />
         <XAxis
           dataKey={claveCategoria}
           tickLine={false}

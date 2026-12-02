@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Loader2,
   Play,
+  RefreshCw,
   Sparkles,
   UploadCloud,
 } from 'lucide-react'
@@ -53,6 +54,7 @@ import {
   etiquetaEstrategia,
   etiquetaMetrica,
   formatoDecimal,
+  formatoFraccionPorcentaje,
   formatoHectareas,
   formatoHoras,
   formatoMXN,
@@ -79,7 +81,7 @@ const ESTRATEGIAS_DEFECTO = [
 ]
 
 export function Simulador() {
-  const { conectado } = useServidorLocal()
+  const { conectado, estado: estadoServidor, base, reintentar } = useServidorLocal()
 
   const { data: catalogo } = useQuery({
     queryKey: ['api-escenarios'],
@@ -337,15 +339,33 @@ export function Simulador() {
       {!conectado && (
         <Alert variant="destructive">
           <AlertTriangle className="size-4" />
-          <AlertTitle>Servidor local FastAPI apagado</AlertTitle>
-          <AlertDescription className="space-y-1.5">
+          <AlertTitle>
+            {estadoServidor === 'verificando'
+              ? 'Buscando servidor local FastAPI…'
+              : 'Servidor local FastAPI no disponible'}
+          </AlertTitle>
+          <AlertDescription className="space-y-2">
             <p>
               Esta vista requiere el motor de simulación ejecutándose en tu
-              equipo. Inicia el servidor desde la raíz del repositorio:
+              equipo (<code className="font-mono text-xs">{base}</code>).
+              Mientras no haya servidor local, puedes explorar las corridas y
+              experimentos ya publicados en Firestore.
             </p>
-            <code className="inline-block rounded bg-background/80 px-2 py-1 font-mono text-xs text-foreground">
-              bash scripts/servidor.sh
-            </code>
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <code className="inline-block rounded bg-background/80 px-2 py-1 font-mono text-xs text-foreground">
+                bash scripts/servidor.sh
+              </code>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 bg-background text-xs text-foreground"
+                onClick={() => void reintentar()}
+              >
+                <RefreshCw className="size-3" />
+                Reintentar conexión
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       )}
@@ -626,7 +646,11 @@ export function Simulador() {
                   <TarjetaKpi
                     titulo="Ganancia de cosecha"
                     valor={formatoMXN(resultadoCampo.economia.ganancia_cosecha)}
-                    subtitulo={`Margen ${formatoPorcentaje(resultadoCampo.economia.margen_cosecha)}`}
+                    subtitulo={`Margen ${
+                      Math.abs(resultadoCampo.economia.margen_cosecha) <= 1
+                        ? formatoFraccionPorcentaje(resultadoCampo.economia.margen_cosecha)
+                        : formatoPorcentaje(resultadoCampo.economia.margen_cosecha)
+                    }`}
                     acento="primario"
                   />
                   <TarjetaKpi

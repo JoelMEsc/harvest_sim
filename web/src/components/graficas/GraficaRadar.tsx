@@ -59,9 +59,15 @@ export function GraficaRadar({
       style={{ height: altura }}
     >
       <RadarChart data={datos}>
-        <PolarGrid />
-        <PolarAngleAxis dataKey={claveEje} tick={{ fontSize: 11 }} />
-        <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
+        <PolarGrid stroke="var(--border)" />
+        <PolarAngleAxis
+          dataKey={claveEje}
+          tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+        />
+        <PolarRadiusAxis
+          domain={[0, 100]}
+          tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+        />
         <ChartTooltip content={<ChartTooltipContent />} />
         <ChartLegend content={<ChartLegendContent />} />
         {series.map((s) => (

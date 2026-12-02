@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatoDecimal } from '@/lib/formato'
+import { useTema } from '@/hooks/useTema'
 import type { MapaCalor } from '@/types/datos'
 
 interface PropsMapaCalor {
@@ -9,20 +10,30 @@ interface PropsMapaCalor {
   escala: 'espera' | 'trafico'
 }
 
-function interpolarColor(t: number, escala: 'espera' | 'trafico'): string {
+function interpolarColor(
+  t: number,
+  escala: 'espera' | 'trafico',
+  esOscuro: boolean,
+): string {
   const clamped = Math.max(0, Math.min(1, t))
-  if (clamped === 0) return 'rgba(120, 113, 108, 0.12)'
+  if (clamped <= 0) {
+    return esOscuro
+      ? 'rgba(168, 162, 158, 0.14)'
+      : 'rgba(120, 113, 108, 0.14)'
+  }
+  // Realce perceptual suave para que los valores bajos sigan siendo legibles en tema claro
+  const u = Math.pow(clamped, 0.72)
   if (escala === 'espera') {
-    // Crema → Ámbar → Terracota → Rojo oscuro
-    const r = Math.round(254 - clamped * 74)
-    const g = Math.round(240 - clamped * 204)
-    const b = Math.round(138 - clamped * 116)
+    // Dorado cálido → Ámbar naranja → Carmesí oscuro (alto contraste sobre claro y oscuro)
+    const r = Math.round(253 - u * 78)
+    const g = Math.round(212 - u * 186)
+    const b = Math.round(78 - u * 54)
     return `rgb(${r}, ${g}, ${b})`
   }
-  // Tráfico: Menta muy claro → Verde oliva → Azul petróleo profundo
-  const r = Math.round(226 - clamped * 205)
-  const g = Math.round(242 - clamped * 155)
-  const b = Math.round(234 - clamped * 74)
+  // Tráfico: Turquesa claro legible → Verde azulado → Azul marino profundo
+  const r = Math.round(148 - u * 124)
+  const g = Math.round(224 - u * 162)
+  const b = Math.round(218 - u * 64)
   return `rgb(${r}, ${g}, ${b})`
 }
 
@@ -32,12 +43,29 @@ export function MapaCalorCanvas({
   descripcion,
   escala,
 }: PropsMapaCalor) {
+  const { temaEfectivo } = useTema()
+  const esOscuro = temaEfectivo === 'oscuro'
+
+  const contenedorRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [anchoContenedor, setAnchoContenedor] = useState(520)
   const [hover, setHover] = useState<{
     x: number
     y: number
     valor: number
   } | null>(null)
+
+  useEffect(() => {
+    const el = contenedorRef.current
+    if (!el) return
+    const medir = () => {
+      if (el.clientWidth > 0) setAnchoContenedor(el.clientWidth)
+    }
+    medir()
+    const obs = new ResizeObserver(medir)
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
 
   const maxValor = useMemo(() => {
     let m = 0
@@ -53,39 +81,44 @@ export function MapaCalorCanvas({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    const cellPx = Math.max(5, Math.min(14, Math.floor(640 / Math.max(mapa.ancho, mapa.alto))))
-    const w = mapa.ancho * cellPx
-    const h = mapa.alto * cellPx
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const maxW = Math.max(220, anchoContenedor - 16)
+    let cssW = maxW
+    let cssH = (cssW * mapa.alto) / mapa.ancho
+    if (cssH > 420) {
+      cssH = 420
+      cssW = (cssH * mapa.ancho) / mapa.alto
+    }
+    const cellPx = cssW / mapa.ancho
+    const dpr = Math.min(window.devicePixelRatio || 1, 3)
 
-    canvas.width = w * dpr
-    canvas.height = h * dpr
-    canvas.style.width = '100%'
-    canvas.style.aspectRatio = `${mapa.ancho} / ${mapa.alto}`
+    canvas.width = Math.max(1, Math.round(cssW * dpr))
+    canvas.height = Math.max(1, Math.round(cssH * dpr))
+    canvas.style.width = `${cssW}px`
+    canvas.style.height = `${cssH}px`
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, w, h)
+    ctx.clearRect(0, 0, cssW, cssH)
 
     for (let y = 0; y < mapa.alto; y++) {
       for (let x = 0; x < mapa.ancho; x++) {
         const val = mapa.datos[y * mapa.ancho + x] ?? 0
         const t = maxValor > 0 ? val / maxValor : 0
-        ctx.fillStyle = interpolarColor(t, escala)
-        ctx.fillRect(x * cellPx, y * cellPx, cellPx, cellPx)
+        ctx.fillStyle = interpolarColor(t, escala, esOscuro)
+        ctx.fillRect(x * cellPx, y * cellPx, cellPx + 0.35, cellPx + 0.35)
       }
     }
 
     if (hover) {
-      ctx.strokeStyle = '#1c1917'
-      ctx.lineWidth = 1.5
+      ctx.strokeStyle = esOscuro ? '#f8fafc' : '#1c1917'
+      ctx.lineWidth = 1.6
       ctx.strokeRect(
         hover.x * cellPx + 0.5,
         hover.y * cellPx + 0.5,
-        cellPx - 1,
-        cellPx - 1,
+        Math.max(1, cellPx - 1),
+        Math.max(1, cellPx - 1),
       )
     }
-  }, [mapa, maxValor, escala, hover])
+  }, [mapa, maxValor, escala, hover, esOscuro, anchoContenedor])
 
   const onMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -117,12 +150,15 @@ export function MapaCalorCanvas({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border bg-muted/20 p-2">
+      <div
+        ref={contenedorRef}
+        className="flex w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/30 p-2"
+      >
         <canvas
           ref={canvasRef}
           onMouseMove={onMouseMove}
           onMouseLeave={() => setHover(null)}
-          className="block max-h-[420px] w-full cursor-crosshair rounded-sm object-contain"
+          className="block cursor-crosshair rounded-sm"
           aria-label={`Mapa de calor: ${titulo}`}
         />
       </div>
@@ -134,8 +170,8 @@ export function MapaCalorCanvas({
           style={{
             background:
               escala === 'espera'
-                ? 'linear-gradient(90deg, rgba(120,113,108,0.12), rgb(254,240,138), rgb(217,119,6), rgb(180,36,22))'
-                : 'linear-gradient(90deg, rgba(120,113,108,0.12), rgb(180,220,196), rgb(90,150,145), rgb(21,87,160))',
+                ? 'linear-gradient(90deg, rgba(120,113,108,0.14), rgb(253,212,78), rgb(225,118,48), rgb(175,26,24))'
+                : 'linear-gradient(90deg, rgba(120,113,108,0.14), rgb(148,224,218), rgb(76,142,175), rgb(24,62,154))',
           }}
         />
         <span>{formatoDecimal(maxValor, 1)}</span>

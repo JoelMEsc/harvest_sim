@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { TarjetaKpi } from '@/components/comun/TarjetaKpi'
 import { EstadoVacio } from '@/components/comun/EstadoVacio'
+import { GraficaBarras } from '@/components/graficas/GraficaBarras'
 import { useServidorLocal } from '@/hooks/useServidorLocal'
 import {
   listarCorridas,
@@ -41,8 +42,24 @@ import {
   formatoPorcentaje,
   formatoTiempoRelativo,
   formatoToneladas,
+  horasRealesCorrida,
 } from '@/lib/formato'
-import type { Actividad } from '@/types/datos'
+import type { Actividad, Corrida } from '@/types/datos'
+
+const ORDEN_ESTRATEGIAS = [
+  'base',
+  'subasta',
+  'anticipada',
+  'anticipada_plus',
+  'qlearning',
+  'sarsa',
+]
+
+function prioridadGrupo(c: Corrida): number {
+  if (c.grupo === 'principal') return c.escenario === 'escenario_g_real' ? 0 : 1
+  if (c.grupo === 'estudio' || c.grupo === 'campo' || c.grupo === 'sesion') return 2
+  return 3 // prueba
+}
 
 export function Resumen() {
   const { conectado, base, salud } = useServidorLocal()
@@ -75,11 +92,15 @@ export function Resumen() {
 
   const kpis = useMemo(() => {
     const lista = corridas ?? []
-    const gReal = lista.filter(
-      (c) =>
-        c.escenario.toLowerCase().includes('g_real') ||
-        c.reales !== null,
-    )
+    const soloGReal = lista.filter((c) => c.escenario === 'escenario_g_real')
+    const gReal =
+      soloGReal.length > 0
+        ? soloGReal
+        : lista.filter(
+            (c) =>
+              c.escenario.toLowerCase().includes('g_real') ||
+              c.reales !== null,
+          )
     const mejorGReal = gReal.reduce<(typeof lista)[number] | null>((acc, cur) => {
       const tCur = cur.metricas.tiempo_completacion ?? Infinity
       const tAcc = acc?.metricas.tiempo_completacion ?? Infinity
@@ -110,13 +131,51 @@ export function Resumen() {
     return {
       totalCorridas: estadoGlobal?.num_corridas ?? lista.length,
       mejorGReal,
+      mejorGRealHoras: mejorGReal ? horasRealesCorrida(mejorGReal) : null,
       ocioMedio,
       toneladasTotal,
       mejorGanancia,
     }
   }, [corridas, estadoGlobal])
 
-  const ultimas6 = (corridas ?? []).slice(0, 6)
+  // Priorizar grupo `principal` (G real) y luego las más recientes (evitar 6 de prueba seguidas)
+  const ultimas6 = useMemo(() => {
+    const lista = [...(corridas ?? [])]
+    lista.sort((a, b) => {
+      const pa = prioridadGrupo(a)
+      const pb = prioridadGrupo(b)
+      if (pa !== pb) return pa - pb
+      const ta = new Date(a.creado).getTime() || 0
+      const tb = new Date(b.creado).getTime() || 0
+      return tb - ta
+    })
+    return lista.slice(0, 6)
+  }, [corridas])
+
+  // Gráfica pequeña: tiempo de completación por estrategia para `escenario_g_real`
+  const datosGRealEstrategias = useMemo(() => {
+    const gReal = (corridas ?? []).filter(
+      (c) => c.escenario === 'escenario_g_real',
+    )
+    if (gReal.length === 0) return []
+    const porEst = new Map<string, { suma: number; n: number }>()
+    for (const c of gReal) {
+      const t = c.metricas.tiempo_completacion
+      if (typeof t !== 'number' || !Number.isFinite(t)) continue
+      const prev = porEst.get(c.estrategia) ?? { suma: 0, n: 0 }
+      porEst.set(c.estrategia, { suma: prev.suma + t, n: prev.n + 1 })
+    }
+    return Array.from(porEst.entries())
+      .sort(([a], [b]) => {
+        const ia = ORDEN_ESTRATEGIAS.indexOf(a)
+        const ib = ORDEN_ESTRATEGIAS.indexOf(b)
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+      })
+      .map(([est, acc]) => ({
+        estrategia: etiquetaEstrategia(est),
+        ticks: Math.round(acc.suma / acc.n),
+      }))
+  }, [corridas])
 
   return (
     <div className="space-y-6">
@@ -164,14 +223,14 @@ export function Resumen() {
             titulo="Mejor tiempo G real"
             valor={
               kpis.mejorGReal
-                ? kpis.mejorGReal.reales?.horas
-                  ? formatoHoras(kpis.mejorGReal.reales.horas)
+                ? kpis.mejorGRealHoras != null
+                  ? formatoHoras(kpis.mejorGRealHoras)
                   : `${formatoEntero(kpis.mejorGReal.metricas.tiempo_completacion)} ticks`
                 : '—'
             }
             subtitulo={
               kpis.mejorGReal
-                ? `${etiquetaEstrategia(kpis.mejorGReal.estrategia)} · ${formatoEntero(kpis.mejorGReal.metricas.tiempo_completacion)} ticks`
+                ? `${formatoEntero(kpis.mejorGReal.metricas.tiempo_completacion)} ticks · ${etiquetaEstrategia(kpis.mejorGReal.estrategia)}`
                 : 'Sin corridas G real aún'
             }
             icono={<Clock className="size-4" />}
@@ -201,94 +260,139 @@ export function Resumen() {
         </div>
       )}
 
-      {/* Contenido principal: últimas 6 corridas + barra derecha (servidor + actividad) */}
+      {/* Contenido principal: gráfica G real + últimas 6 corridas + barra derecha (servidor + actividad) */}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold tracking-tight">
-              Últimas corridas
-            </h3>
-            <Button asChild variant="ghost" size="sm" className="gap-1 text-xs">
-              <Link to="/corridas">
-                Ver todas <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-          </div>
-
-          {isLoading ? (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-40 rounded-xl" />
-              ))}
-            </div>
-          ) : ultimas6.length === 0 ? (
-            <EstadoVacio
-              titulo="Aún no hay corridas publicadas"
-              descripcion="Publica resultados de tus simulaciones en Firestore para explorar indicadores, mapas de calor y replays desde el navegador."
-              comando="python tools/publicar_firestore.py --todo"
-              accion={
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/simulador">O correr una simulación local</Link>
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {ultimas6.map((c) => (
-                <Link
-                  key={c.id}
-                  to={`/corridas/${encodeURIComponent(c.id)}`}
-                  className="group block"
-                >
-                  <Card className="h-full transition-colors group-hover:border-primary/50 group-hover:bg-accent/20">
-                    <CardHeader className="pb-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <CardTitle className="line-clamp-1 text-sm font-semibold">
-                          {c.titulo || c.escenario}
-                        </CardTitle>
-                        <Badge variant="secondary" className="shrink-0 text-[11px]">
-                          {etiquetaEstrategia(c.estrategia)}
-                        </Badge>
-                      </div>
-                      <CardDescription className="flex items-center gap-2 text-xs">
-                        <span>{etiquetaGrupo(c.grupo)}</span>
-                        <span>·</span>
-                        <span>Semilla {c.seed}</span>
-                        <span>·</span>
-                        <span>{formatoFecha(c.creado)}</span>
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="grid grid-cols-3 gap-2 pt-1 text-xs">
-                      <div className="rounded-md bg-muted/50 p-2">
-                        <p className="text-[11px] text-muted-foreground">Tiempo</p>
-                        <p className="font-semibold">
-                          {c.reales?.horas
-                            ? formatoHoras(c.reales.horas)
-                            : `${formatoEntero(c.metricas.tiempo_completacion)} t`}
-                        </p>
-                      </div>
-                      <div className="rounded-md bg-muted/50 p-2">
-                        <p className="text-[11px] text-muted-foreground">Ocio</p>
-                        <p className="font-semibold">
-                          {formatoPorcentaje(c.metricas.porcentaje_ocioso)}
-                        </p>
-                      </div>
-                      <div className="rounded-md bg-muted/50 p-2">
-                        <p className="text-[11px] text-muted-foreground">
-                          {c.economia ? 'Ganancia' : 'Flota'}
-                        </p>
-                        <p className="truncate font-semibold">
-                          {c.economia
-                            ? formatoMXN(c.economia.ganancia_cosecha)
-                            : `${c.mundo.num_cosechadoras}C + ${c.mundo.num_carros}T`}
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              ))}
-            </div>
+        <div className="space-y-5 lg:col-span-2">
+          {datosGRealEstrategias.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-sm font-semibold">
+                      Tiempo de completación por estrategia (Escenario G real)
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Promedio en ticks desde el catálogo de resúmenes (menor es mejor).
+                    </CardDescription>
+                  </div>
+                  <Button asChild variant="ghost" size="sm" className="h-7 gap-1 text-xs">
+                    <Link to="/corridas">
+                      Comparar <ArrowRight className="size-3" />
+                    </Link>
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-1">
+                <GraficaBarras
+                  datos={datosGRealEstrategias}
+                  claveCategoria="estrategia"
+                  altura={210}
+                  formatoY={(v) => formatoEntero(v)}
+                  series={[
+                    {
+                      clave: 'ticks',
+                      etiqueta: 'Tiempo (ticks)',
+                      color: 'var(--chart-1)',
+                    },
+                  ]}
+                />
+              </CardContent>
+            </Card>
           )}
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold tracking-tight">
+                Últimas corridas
+              </h3>
+              <Button asChild variant="ghost" size="sm" className="gap-1 text-xs">
+                <Link to="/corridas">
+                  Ver todas <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            </div>
+
+            {isLoading ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <Skeleton key={i} className="h-40 rounded-xl" />
+                ))}
+              </div>
+            ) : ultimas6.length === 0 ? (
+              <EstadoVacio
+                titulo="Aún no hay corridas publicadas"
+                descripcion="Publica resultados de tus simulaciones en Firestore para explorar indicadores, mapas de calor y replays desde el navegador."
+                comando="python tools/publicar_firestore.py --todo"
+                accion={
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/simulador">O correr una simulación local</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {ultimas6.map((c) => {
+                  const horas = horasRealesCorrida(c)
+                  return (
+                    <Link
+                      key={c.id}
+                      to={`/corridas/${encodeURIComponent(c.id)}`}
+                      className="group block"
+                    >
+                      <Card className="h-full transition-colors group-hover:border-primary/50 group-hover:bg-accent/20">
+                        <CardHeader className="pb-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <CardTitle className="line-clamp-1 text-sm font-semibold">
+                              {c.titulo || c.escenario}
+                            </CardTitle>
+                            <Badge variant="secondary" className="shrink-0 text-[11px]">
+                              {etiquetaEstrategia(c.estrategia)}
+                            </Badge>
+                          </div>
+                          <CardDescription className="flex items-center gap-2 text-xs">
+                            <span>{etiquetaGrupo(c.grupo)}</span>
+                            <span>·</span>
+                            <span>Semilla {c.seed}</span>
+                            <span>·</span>
+                            <span>{formatoFecha(c.creado)}</span>
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-3 gap-2 pt-1 text-xs">
+                          <div className="rounded-md bg-muted/50 p-2">
+                            <p className="text-[11px] text-muted-foreground">Tiempo</p>
+                            <p className="font-semibold">
+                              {formatoEntero(c.metricas.tiempo_completacion)} ticks
+                            </p>
+                            {horas != null && (
+                              <p className="text-[10px] text-muted-foreground">
+                                {formatoHoras(horas)}
+                              </p>
+                            )}
+                          </div>
+                          <div className="rounded-md bg-muted/50 p-2">
+                            <p className="text-[11px] text-muted-foreground">Ocio</p>
+                            <p className="font-semibold">
+                              {formatoPorcentaje(c.metricas.porcentaje_ocioso)}
+                            </p>
+                          </div>
+                          <div className="rounded-md bg-muted/50 p-2">
+                            <p className="text-[11px] text-muted-foreground">
+                              {c.economia ? 'Ganancia' : 'Flota'}
+                            </p>
+                            <p className="truncate font-semibold">
+                              {c.economia
+                                ? formatoMXN(c.economia.ganancia_cosecha)
+                                : `${c.mundo.num_cosechadoras}C + ${c.mundo.num_carros}T`}
+                            </p>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Columna lateral: estado del servidor local + feed de actividad */}

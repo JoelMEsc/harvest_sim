@@ -37,6 +37,7 @@ import {
   etiquetaEstrategia,
   etiquetaMetrica,
   formatoValorMetrica,
+  horasRealesCorrida,
 } from '@/lib/formato'
 import type { Corrida } from '@/types/datos'
 
@@ -53,9 +54,10 @@ const METRICAS_CLAVE = [
   'tiempo_completacion',
   'porcentaje_ocioso',
   'tiempo_ocioso_total',
-  'grano_entregado_total',
+  'grano_total_entregado',
   'porcentaje_entregado',
   'utilizacion_carro',
+  'eficiencia_campo',
   'ticks_bloqueados',
   'colisiones',
   'combustible_usado',
@@ -64,10 +66,18 @@ const METRICAS_CLAVE = [
   'toneladas_entregadas',
   'ha_por_hora',
   'ganancia_cosecha',
+  'total_cosecha',
   'costo_total',
 ]
 
 function leerMetricaCorrida(c: Corrida, clave: string): number | null {
+  if (clave === 'horas') {
+    return horasRealesCorrida(c)
+  }
+  if (clave === 'grano_total_entregado') {
+    const v = c.metricas.grano_total_entregado ?? c.metricas.grano_entregado_total
+    return typeof v === 'number' ? v : null
+  }
   if (clave in c.metricas && typeof c.metricas[clave] === 'number') {
     return c.metricas[clave]
   }
@@ -76,9 +86,8 @@ function leerMetricaCorrida(c: Corrida, clave: string): number | null {
   }
   if (c.economia) {
     if (clave === 'ganancia_cosecha') return c.economia.ganancia_cosecha
-    if (clave === 'costo_total') return c.economia.costos.total_cosecha
+    if (clave === 'total_cosecha') return c.economia.costos.total_cosecha
     if (clave === 'toneladas_entregadas') return c.economia.toneladas_entregadas
-    if (clave === 'horas') return c.economia.horas
   }
   return null
 }
@@ -148,21 +157,23 @@ export function Comparar() {
   }, [seleccionadas])
 
   const datosBarras = useMemo(() => {
-    const claves = [
-      'tiempo_completacion',
-      'porcentaje_ocioso',
-      'utilizacion_carro',
+    const items: { clave: string; etiqueta: string; esFraccion?: boolean }[] = [
+      { clave: 'porcentaje_ocioso', etiqueta: '% Ocioso' },
+      { clave: 'utilizacion_carro', etiqueta: 'Uso de carros (%)', esFraccion: true },
+      { clave: 'eficiencia_campo', etiqueta: 'Eficiencia campo (%)' },
+      { clave: 'porcentaje_entregado', etiqueta: '% Entregado' },
     ]
-    return claves
-      .map((clave) => {
+    return items
+      .map((item) => {
         const fila: Record<string, string | number> = {
-          metrica: etiquetaMetrica(clave),
+          metrica: item.etiqueta,
         }
         let hayDatos = false
         seleccionadas.forEach((c, idx) => {
-          const val = leerMetricaCorrida(c, clave)
+          const val = leerMetricaCorrida(c, item.clave)
           if (val !== null) {
-            fila[`c${idx}`] = val
+            const pct = item.esFraccion ? val * 100 : val
+            fila[`c${idx}`] = Number(pct.toFixed(1))
             hayDatos = true
           }
         })
@@ -209,6 +220,13 @@ export function Comparar() {
       .filter((x): x is Record<string, string | number> => x !== null)
   }, [seleccionadas])
 
+  const todasReales = useMemo(
+    () =>
+      seleccionadas.length > 0 &&
+      seleccionadas.every((c) => (c.mundo?.segundos_por_tick ?? 0) > 0),
+    [seleccionadas],
+  )
+
   // Series superpuestas normalizadas por avance (0..100% de puntos) o ticks
   const seriesSuperpuestas = useMemo(() => {
     if (seleccionadas.length === 0) return { cosechado: [], ocioso: [] }
@@ -236,11 +254,17 @@ export function Comparar() {
       const fCos: Record<string, number | null> = { tick: t }
       const fOcio: Record<string, number | null> = { tick: t }
       seleccionadas.forEach((c, idx) => {
-        fCos[`c${idx}`] = buscarValor(
+        const rawCos = buscarValor(
           c.series?.tick ?? [],
           c.series?.cosechado_acumulado ?? [],
           t,
         )
+        fCos[`c${idx}`] =
+          rawCos == null
+            ? null
+            : todasReales
+              ? Number((rawCos / 1000).toFixed(2))
+              : rawCos
         fOcio[`c${idx}`] = buscarValor(
           c.series?.tick ?? [],
           c.series?.ocioso_acumulado ?? [],
@@ -252,7 +276,7 @@ export function Comparar() {
     }
 
     return { cosechado, ocioso }
-  }, [seleccionadas])
+  }, [seleccionadas, todasReales])
 
   const seriesConfig = useMemo(
     () =>
@@ -401,7 +425,10 @@ export function Comparar() {
                           >
                             <span className="inline-flex items-center justify-end gap-1">
                               {esMejor && <Trophy className="size-3" />}
-                              {formatoValorMetrica(fila.clave, val)}
+                              {formatoValorMetrica(fila.clave, val, {
+                                segundosPorTick:
+                                  seleccionadas[idx]?.mundo?.segundos_por_tick,
+                              })}
                             </span>
                           </TableCell>
                         )
@@ -418,7 +445,7 @@ export function Comparar() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">
-                  Comparación en barras agrupadas
+                  Indicadores porcentuales comparados (%)
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -427,6 +454,7 @@ export function Comparar() {
                   claveCategoria="metrica"
                   series={seriesConfig}
                   altura={300}
+                  formatoY={(v) => `${v}%`}
                 />
               </CardContent>
             </Card>
@@ -456,7 +484,7 @@ export function Comparar() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">
-                  Cosechado acumulado (superpuesto)
+                  Cosechado acumulado ({todasReales ? 't' : 'unidades de grano'})
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -465,6 +493,7 @@ export function Comparar() {
                   claveX="tick"
                   series={seriesConfig}
                   altura={260}
+                  formatoY={todasReales ? (v) => `${v} t` : undefined}
                 />
               </CardContent>
             </Card>

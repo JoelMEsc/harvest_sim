@@ -285,7 +285,7 @@ function generarEconomia(
     valor_cosecha: valorCosecha,
     ganancia_cosecha: gananciaCosecha,
     utilidad_ciclo: utilidadCiclo,
-    margen_cosecha: Number(((gananciaCosecha / valorCosecha) * 100).toFixed(1)),
+    margen_cosecha: Number((gananciaCosecha / valorCosecha).toFixed(4)),
     punto_de_equilibrio_t_ha: Number((totalCosecha / (10.6 * 5950)).toFixed(2)),
     ocio_h: { C1: ocioC1, C2: ocioC2 },
   }
@@ -305,7 +305,7 @@ function crearCorridaMuestra(opts: {
 }): Corrida {
   const horas = Number(((opts.ticks * 1.44) / 3600).toFixed(2))
   const ocioTotal = Math.round(opts.ticks * (opts.porcentajeOcioso / 100) * 2)
-  const granoTotal = Math.round(opts.toneladas * 100)
+  const granoTotal = Math.round(opts.toneladas * 1000)
   const ocioH = Number((((ocioTotal / 2) * 1.44) / 3600).toFixed(2))
 
   return {
@@ -331,20 +331,24 @@ function crearCorridaMuestra(opts: {
       tiempo_completacion: opts.ticks,
       porcentaje_ocioso: opts.porcentajeOcioso,
       tiempo_ocioso_total: ocioTotal,
-      grano_entregado_total: granoTotal,
+      grano_cosechado_total: Math.round(granoTotal * 1.006),
+      grano_total_entregado: granoTotal,
       porcentaje_entregado: 99.4,
-      utilizacion_carro: Number((86 - opts.porcentajeOcioso * 0.9).toFixed(1)),
+      utilizacion_carro: Number(((86 - opts.porcentajeOcioso * 0.9) / 100).toFixed(3)),
+      eficiencia_campo: Number((74 - opts.porcentajeOcioso * 0.45).toFixed(1)),
       ticks_bloqueados: opts.bloqueos,
       colisiones: 0,
       combustible_usado: opts.litros,
       distancia_total: 9748 + opts.bloqueos * 12,
     },
     reales: {
-      horas,
+      tiempo_completacion_h: horas,
+      tiempo_ocioso_total_h: Number(((ocioTotal * 1.44) / 3600).toFixed(3)),
       toneladas_entregadas: opts.toneladas,
+      hectareas: 10.6,
       ha_por_hora: Number((10.6 / horas).toFixed(2)),
       litros_por_ha: Number((opts.litros / 10.6).toFixed(2)),
-      litros_diesel: opts.litros,
+      litros_por_tonelada: Number((opts.litros / opts.toneladas).toFixed(2)),
     },
     economia: generarEconomia(horas, opts.toneladas, opts.litros, ocioH, ocioH + 0.04),
     agentes: generarAgentes(opts.ticks, opts.porcentajeOcioso / 100),

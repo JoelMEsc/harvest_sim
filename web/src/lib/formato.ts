@@ -276,11 +276,13 @@ export const ETIQUETA_METRICA: Record<string, string> = {
   restricciones: 'Restricciones registradas',
   respuesta_promedio: 'Tiempo de respuesta promedio',
   mensajes: 'Mensajes intercambiados',
+  mensajes_enviados: 'Mensajes enviados',
   ticks_bloqueados: 'Ticks bloqueados',
   colisiones: 'Colisiones',
   utilizacion_carro: 'Utilización de carros',
   // Distancias y suelo
   distancia_total: 'Distancia total recorrida',
+  distancia_recorrida: 'Distancia recorrida',
   distancia_cosechadora: 'Distancia prom. cosechadora',
   distancia_carro: 'Distancia prom. carro',
   distancia_cosechadora_carro_promedio: 'Distancia cosechadora–carro (prom.)',
@@ -387,12 +389,170 @@ const CLAVES_MXN = new Set([
 
 const CLAVES_DISTANCIA_CELDAS = new Set([
   'distancia_total',
+  'distancia_recorrida',
   'distancia_cosechadora',
   'distancia_carro',
   'distancia_cosechadora_carro_promedio',
   'distancia_cosechadora_carro_minima',
   'distancia_cosechadora_carro_maxima',
 ])
+
+export const DESCRIPCION_METRICA: Record<string, string> = {
+  // Tiempo
+  tiempo_completacion:
+    'Duración total de la simulación hasta que todo el grano se entrega en bodega.',
+  tiempo_completacion_h:
+    'Duración total de la cosecha expresada en horas reales.',
+  tick_fin_cosecha:
+    'Tick en que se completa el corte de la última celda de cultivo.',
+  tiempo_ocioso_cosechadora:
+    'Promedio de ticks que cada cosechadora estuvo llena esperando un carro tolva.',
+  tiempo_ocioso_total:
+    'Suma de ticks ociosos de todas las cosechadoras esperando descarga.',
+  tiempo_ocioso_total_h:
+    'Tiempo ocioso acumulado de las cosechadoras en horas reales.',
+  tiempo_transfiriendo:
+    'Promedio de ticks que cada cosechadora dedicó a transferir grano.',
+  porcentaje_ocioso:
+    'Porcentaje del tiempo de cosecha en que las cosechadoras estuvieron esperando carro.',
+  espera_promedio_por_ciclo:
+    'Ticks promedio de espera de una cosechadora por cada ciclo de llenado.',
+  num_ciclos:
+    'Total de ciclos completos de llenado y descarga de las cosechadoras.',
+  // Grano
+  grano_cosechado_total:
+    'Volumen total de grano cortado por las cosechadoras durante la corrida.',
+  grano_total_entregado:
+    'Volumen total de grano depositado exitosamente en la bodega.',
+  grano_entregado_total:
+    'Volumen total de grano depositado exitosamente en la bodega.',
+  grano_esperado_total:
+    'Grano total disponible en el campo al inicio de la simulación.',
+  porcentaje_entregado:
+    'Porcentaje del grano disponible en el campo que llegó a la bodega.',
+  toneladas_entregadas:
+    'Masa total de maíz entregada en bodega en toneladas métricas.',
+  toneladas_perdidas:
+    'Toneladas que se pierden en campo por cada día que tarda la cosecha (pérdida diaria de los precios).',
+  hectareas:
+    'Superficie agrícola efectiva del campo cosechado.',
+  ha_por_hora:
+    'Ritmo combinado de cosecha de toda la flota en hectáreas por hora.',
+  ha_por_hora_por_cosechadora:
+    'Ritmo medio de cosecha de cada cosechadora en hectáreas por hora.',
+  // Coordinación
+  servicios:
+    'Número de solicitudes de descarga emitidas por las cosechadoras.',
+  propuestas_por_servicio:
+    'Promedio de ofertas recibidas de carros tolva por cada solicitud.',
+  restricciones:
+    'Eventos RESTRICCION: veces que una regla de operación impidió una acción (suma de todas las reglas).',
+  respuesta_promedio:
+    'Ticks promedio desde que una cosechadora pide servicio hasta que empieza a transferir.',
+  mensajes:
+    'Total de mensajes de coordinación intercambiados entre agentes.',
+  mensajes_enviados:
+    'Total de mensajes de coordinación enviados entre agentes.',
+  ticks_bloqueados:
+    'Eventos BLOQUEO: ticks en que un vehículo no pudo avanzar porque otro ocupaba su paso.',
+  colisiones:
+    'Ticks con dos vehículos en la misma celda o intercambiando posiciones (ideal: 0).',
+  utilizacion_carro:
+    'Fracción del tiempo que los carros tolva pasan fuera de base (promedio por carro).',
+  // Distancias y suelo
+  distancia_total:
+    'Distancia acumulada recorrida por todos los vehículos de la flota.',
+  distancia_recorrida:
+    'Distancia acumulada recorrida durante la simulación.',
+  distancia_cosechadora:
+    'Distancia promedio recorrida por cada cosechadora.',
+  distancia_carro:
+    'Distancia promedio recorrida por cada carro tolva.',
+  distancia_cosechadora_carro_promedio:
+    'Distancia Manhattan promedio, tick a tick, de cada cosechadora al carro más cercano.',
+  distancia_cosechadora_carro_minima:
+    'Distancia Manhattan mínima de una cosechadora al carro más cercano en toda la corrida.',
+  distancia_cosechadora_carro_maxima:
+    'Distancia Manhattan máxima de una cosechadora al carro más cercano en toda la corrida.',
+  metros_carro_camino:
+    'Metros recorridos por los carros tolva sobre caminos o cabeceras habilitadas.',
+  metros_carro_rastrojo:
+    'Metros recorridos por los carros sobre terreno ya cosechado (compactación).',
+  metros_carro_cultivo:
+    'Metros recorridos por los carros pisando cultivo en pie (ideal: 0 m).',
+  porcentaje_carro_rastrojo:
+    'Proporción del recorrido de los carros hecha sobre rastrojo fuera de caminos.',
+  // Combustible
+  combustible_usado:
+    'Consumo acumulado de diésel de toda la flota durante la cosecha.',
+  combustible_comprado:
+    'Litros de diésel recargados durante la jornada.',
+  combustible_minimo:
+    'Nivel más bajo de combustible alcanzado por cualquier vehículo.',
+  recargas:
+    'Número de veces que un vehículo recargó combustible.',
+  litros_diesel:
+    'Total de litros de diésel consumidos en la evaluación económica.',
+  litros_por_ha:
+    'Consumo promedio de diésel por cada hectárea cosechada.',
+  litros_por_tonelada:
+    'Consumo promedio de diésel por cada tonelada de maíz entregada.',
+  // Hileras / movimiento
+  eficiencia_campo:
+    'Porcentaje del tiempo activo de cosechadoras dedicado a cortar cultivo.',
+  entradas_de_lado:
+    'Veces que una cosechadora cortó una hilera de lado fuera de cabecera (ideal: 0).',
+  pasos_sobre_cultivo:
+    'Pasos de cosechadora sobre cultivo en pie sin cosechar (ideal: 0).',
+  vueltas_instantaneas:
+    'Giros de 180° sin curva ni maniobra de cabecera (ideal: 0).',
+  grano_en_marcha:
+    'Volumen de grano transferido mientras la cosechadora seguía avanzando.',
+  descargas_en_marcha:
+    'Número de transferencias realizadas en movimiento (on-the-go).',
+  ticks_en_marcha:
+    'Ticks totales durante los cuales ocurrió transferencia en marcha.',
+  // Despacho aprendido
+  decisiones_despacho:
+    'Total de decisiones tomadas por la política de despacho aprendido.',
+  pedidos_tabla:
+    'Solicitudes decididas consultando directamente la tabla Q/SARSA.',
+  pedidos_respaldo:
+    'Solicitudes resueltas con el umbral de respaldo por estado desconocido.',
+  cliffs_despacho:
+    'Llenados forzados en que la cosechadora llegó al 100 % antes de pedir carro.',
+  // Costo J
+  costo_total:
+    'Valor de la función objetivo compuesta J (menor indica mejor desempeño global).',
+}
+
+export function descripcionMetrica(clave: string): string {
+  if (DESCRIPCION_METRICA[clave]) return DESCRIPCION_METRICA[clave]
+  if (clave.startsWith('costo_')) {
+    const termino = clave.slice('costo_'.length).replace(/_/g, ' ')
+    return `Contribución ponderada del término "${termino}" al costo compuesto J.`
+  }
+  return `Indicador "${etiquetaMetrica(clave)}" calculado al finalizar la corrida.`
+}
+
+/** Obtiene la duración real en horas a partir de ticks y segundos_por_tick o de campos reales/economía. */
+export function horasRealesCorrida(corrida: {
+  metricas: Record<string, number>
+  reales?: Record<string, number> | null
+  economia?: { horas?: number } | null
+  mundo?: { segundos_por_tick?: number | null } | null
+}): number | null {
+  const dt = corrida.mundo?.segundos_por_tick
+  const ticks = corrida.metricas?.tiempo_completacion
+  if (dt != null && dt > 0 && typeof ticks === 'number' && Number.isFinite(ticks)) {
+    return (ticks * dt) / 3600
+  }
+  const realH =
+    corrida.reales?.tiempo_completacion_h ??
+    corrida.reales?.horas ??
+    corrida.economia?.horas
+  return typeof realH === 'number' && Number.isFinite(realH) ? realH : null
+}
 
 export interface OpcionesFormatoMetrica {
   segundosPorTick?: number | null
@@ -455,7 +615,10 @@ export function formatoValorMetrica(
     clave === 'combustible_minimo' ||
     clave === 'litros_diesel'
   ) {
-    return `${formatoDecimal(valor, 1)} L`
+    // litros solo en G real (2.5); en A–F el combustible está en unidades del modelo
+    return esReal || clave === 'litros_diesel'
+      ? `${formatoDecimal(valor, 1)} L`
+      : `${formatoDecimal(valor, 1)} u.`
   }
   if (clave.startsWith('metros_')) {
     return `${formatoEntero(Math.round(valor))} m`
@@ -464,7 +627,7 @@ export function formatoValorMetrica(
     const num = Number.isInteger(valor)
       ? formatoEntero(valor)
       : formatoDecimal(valor, 1)
-    return `${num} celdas`
+    return `${num} ${valor === 1 ? 'celda' : 'celdas'}`
   }
   if (clave === 'propuestas_por_servicio') {
     return formatoDecimal(valor, 2)
