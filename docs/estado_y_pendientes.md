@@ -106,6 +106,9 @@ Se completaron los pasos S1–S3 de `docs/planes/plan_selector_escenarios.md` (h
 
 Decisiones tomadas con Joel el 1 de diciembre (`docs/decisiones.md`). La guía para el bot es `docs/guia_bot_telegram.md`: sus fases 1 y 2 funcionan con las rutas que ya existen. El plan del servidor en tiempo real es `docs/planes/plan_tiempo_real.md`, con los pasos T0–T7; es la mejora M4, con una parte de M3.
 
+- **Fase 1 (comandos), hecha (2 dic):** `bot/` con `/estado`, `/ayuda`, `/escenarios`, `/correr`, `/campo` y `/recomendar` sobre la API REST, integrada con las correcciones de `docs/planes/plan_integrar_bot.md`. El dashboard llega como archivo HTML adjunto. Tutorial en `docs/tutorial_bot_telegram.md`. Falta probarlo con un bot real.
+- **Siguiente:** que Unity reproduzca lo que corre el bot (`docs/pendientes_sincronizacion_bot_unity.md`, decisiones abiertas), la fase 2 (lenguaje natural) y el control en vivo, que depende de `plan_tiempo_real.md`.
+
 ### 4.2 Mejoras M2–M12 (en este orden; el detalle está en `docs/plan_terreno.md` §«Mejoras»)
 
 | # | Mejora | Idea |
