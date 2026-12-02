@@ -1,0 +1,18 @@
+rules_version = '2';
+
+// Dashboard web de harvest_sim: el navegador solo lee. Escribe únicamente Python con la cuenta de
+// servicio (firebase-admin ignora estas reglas): tools/publicar_firestore.py y el servidor (POST /api/publicar).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /corridas/{id} {
+      allow read: if true;
+      match /replay/{trozo} { allow read: if true; }
+    }
+    match /resumenes/{id} { allow read: if true; }
+    match /experimentos/{id} { allow read: if true; }
+    match /recomendaciones/{id} { allow read: if true; }
+    match /actividad/{id} { allow read: if true; }
+    match /meta/{id} { allow read: if true; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
