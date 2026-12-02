@@ -733,6 +733,17 @@ Formato por entrada:
   - el subtítulo del encabezado cortado con «…» para que no se encime con los selectores.
 - **Compatibilidad:** sin servidor, o con uno viejo, se ven los nombres internos, como antes. La escena se actualiza con `Harvest Sim > Actualizar selector de escenarios`, sin reconstruir el HUD.
 
+## 2026-12-02 — RF: resultados regenerados después de #64
+- **Estado:** HECHO (no cambia código; solo `docs/resultados_finanzas.md`, el README y el estado).
+- **Qué se hizo:** se volvieron a correr las 7 recomendaciones de la tabla (25, 50, 100 y 200 ha, con y sin plazo) con el código que ya incluye #64 (obstáculos, vueltas en K, descarga en marcha a tasa real).
+- **Qué cambió:**
+  - 100 ha en 1 día: de 2+2 a **3+3**. 2+2 ahora tarda 10.09 h (antes 9.5 h) y ya no cabe en la jornada de 10 h; el plazo es duro, así que queda fuera aunque sea por minutos.
+  - 200 ha en 2 días: de 4+3 a **3+2**, con 4+3 empatada (−5 632 MXN, no significativa); gana la de menor costo de cosechar, como dice la regla de empate.
+  - Sin plazo sigue ganando 1+1 en los cuatro tamaños, con algo más de horas (100 ha: de 17.8 a 18.8 h; 200 ha: de 41.8 a 45.7 h).
+- **Lo que no se cambió, y por qué:**
+  - **La calibración de la estimación** (0.76, 0.04 y 0.39) ahora se queda corta hasta 34 % en 200 ha. Con varias cosechadoras es optimista: no deja fuera flotas que alcanzan, solo gasta candidatas. Con una sola puede ser pesimista hasta 7 %. Recalibrarla cambia código y qué candidatas se simulan; queda como seguimiento en `docs/estado_y_pendientes.md` §4.1.
+  - **El tiempo de cálculo** subió unas tres veces (200 ha: ~85 min). Queda como seguimiento; primero hay que medir qué parte de #64 lo explica.
+
 ## 2026-12-02 — Tiempo real T0–T4 y dashboard web en Firebase
 - **Estado:** HECHO (rama `oswaldo/dashboard-tiempo-real`; plan `docs/planes/plan_tiempo_real.md`).
 - **T0:** `simulacion.Simulacion` avanza un tick con `paso()`. `ejecutar` la usa y da el mismo trace byte a byte: `test_regresion.py` y `test_regresion_g.py` pasan sin cambiar las huellas. La política se copia al crear la simulación, para que un comando no toque la config de quien llama.
