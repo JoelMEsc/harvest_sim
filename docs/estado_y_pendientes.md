@@ -18,8 +18,8 @@
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR del README, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
-- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #16, README al día con el panel «Campo nuevo»). Unity 6000.3.7f1.
+- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR del selector de escenarios, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
+- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #19, selector de escenarios claro). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
 
@@ -95,9 +95,9 @@ Falta:
     - revisar el rendimiento de la ficha del cultivo (4.5 t/ha) contra el SIAP de la región; la prensa de Jalisco reporta 7–13 t/ha;
     - pérdidas que crecen con el retraso (la curva de Ohio State) y una renta mínima por día, si Joel lo pide; el plazo de cosecha ya está.
 
-### 4.1a Selector de escenarios claro en Unity
+### 4.1a Selector de escenarios claro en Unity (hecho, 1 dic)
 
-En Unity aparecen los 12 escenarios con su nombre interno y no se entiende cuál usar. El plan, ya con las decisiones de Joel, es `docs/planes/plan_selector_escenarios.md`, con los pasos S1–S3:
+Se completaron los pasos S1–S3 de `docs/planes/plan_selector_escenarios.md` (harvest_sim #67, Unity #19):
 - un catálogo con títulos y descripciones que no entra al trace;
 - `/api/escenarios` con esos datos;
 - en Unity, títulos, grupos, la sección «ESCENARIO», la semilla según haya azar y G real al abrir.

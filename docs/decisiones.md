@@ -716,3 +716,19 @@ Formato por entrada:
 - **Por qué no se renombran los escenarios:** sus nombres internos están en documentos, experimentos, tablas Q, traces exportados y pruebas. El título resuelve el problema sin romper nada de eso.
 - **Por qué el azar se calcula:** escrito a mano se desincronizaría. Una prueba compara dos semillas en A y E (iguales) y en F (distintas).
 - **Compatibilidad:** los campos se agregan; un cliente viejo sigue funcionando. Un escenario sin entrada sale con su nombre como título, y una prueba exige que todos tengan entrada.
+
+## 2026-12-01 — Selector de escenarios, S2: Unity muestra títulos y manda el Id interno
+- **Estado:** DECIDIDO (plan `docs/planes/plan_selector_escenarios.md`; harvest-simu-visualization #19).
+- **Decisión:**
+  - `ScenarioCatalog` (Unity) lee los textos de `/api/escenarios`. El selector muestra el título con su grupo al frente, pero **manda el Id interno** (`SelectedScenarioId`, `SelectedStrategyId`). Antes `TraceClient.Simulate` usaba el texto de la opción, que ahora es el título.
+  - Al cargar se eligen el recomendado y su estrategia sugerida.
+  - Las estrategias llevan su nombre simple, y un tooltip muestra qué hacen y su nombre interno.
+  - La sección «ESCENARIO» del panel dice qué es, cuánto tarda y si la semilla cambia el resultado.
+  - La semilla se desactiva cuando el escenario no tiene azar.
+  - Al abrir, la escena muestra G real con `anticipada_plus`: el trace de `g_real` se regeneró después de #64.
+- **Detalle encontrado al probar:** el selector de la escena traía `escenario_a` como opción de relleno, y el código lo tomaba por una elección previa, así que no elegía el recomendado. Ahora solo cuenta como elección previa lo que vino de un catálogo.
+- **Ajustes visuales, revisados con capturas a 1600 × 900:**
+  - selectores más anchos (300 y 260 px), con el texto en un renglón cortado con «…»;
+  - lista desplegada de 430 px, para leer los títulos completos;
+  - el subtítulo del encabezado cortado con «…» para que no se encime con los selectores.
+- **Compatibilidad:** sin servidor, o con uno viejo, se ven los nombres internos, como antes. La escena se actualiza con `Harvest Sim > Actualizar selector de escenarios`, sin reconstruir el HUD.

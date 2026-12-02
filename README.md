@@ -50,7 +50,7 @@ Para comprobar que todo funciona desde cero en una carpeta limpia (crea un entor
 bash scripts/verificar_instalacion.sh
 ```
 
-La simulación es **reproducible**: el mismo escenario con la misma `seed` produce siempre el mismo `trace.json`, byte a byte. Para Unity, levanta el servidor con `bash scripts/servidor.sh` (http://127.0.0.1:8000, documentación en `/docs`).
+La simulación es **reproducible**: el mismo escenario con la misma `seed` produce siempre el mismo `trace.json`, byte a byte. Para Unity, levanta el servidor con `bash scripts/servidor.sh` (http://127.0.0.1:8000, documentación en `/docs`). En Unity, el selector muestra los escenarios con nombres en palabras («El Pueblito · máquinas reales», recomendado y primero; después «Estudio · …» y «Prueba · A…F») y el panel explica cada uno. Los textos están en `config/catalogo_escenarios.json`, que no entra al trace; un escenario nuevo necesita su entrada ahí (lo exige `tests/test_catalogo.py`).
 
 Otras formas de correr las estrategias y el campo real:
 

@@ -1,6 +1,6 @@
 # Plan: un selector de escenarios claro para un usuario nuevo
 
-> **Estado: en curso (1 de diciembre de 2026): S1 hecho.** Toca los dos repos: harvest_sim (catálogo y `/api/escenarios`) y harvest-simu-visualization (HUD y `TraceClient`). Joel tomó las tres decisiones de la sección 8.
+> **Estado: completo (1 de diciembre de 2026).** S1 en harvest_sim #67, S2 en harvest-simu-visualization #19 y S3 en el PR de documentos. Toca los dos repos: harvest_sim (catálogo y `/api/escenarios`) y harvest-simu-visualization (HUD y `TraceClient`). Joel tomó las tres decisiones de la sección 8.
 
 ## 1. Objetivo y «listo cuando»
 
@@ -260,8 +260,8 @@ Cada escenario agrega: `titulo`, `descripcion`, `grupo`, `orden`, `recomendado`,
 | Paso | Estado | PR |
 |---|---|---|
 | S1 | Hecho: catálogo, `tiene_azar` y `/api/escenarios` ordenado; `tests/test_catalogo.py` | PR de S1 |
-| S2 | — | — |
-| S3 | — | — |
+| S2 | Hecho: `ScenarioCatalog`, selector por Id con títulos y grupos, estrategias con nombre simple y tooltip, sección «ESCENARIO», semilla según el azar y G real al abrir; EditMode 115/115 y PlayMode 17/17 | Unity #19 |
+| S3 | Hecho: README de los dos repos, especificación §14, decisiones y captura (`docs/figuras/unity/selector_escenarios.jpg`) | PR de S3 |
 
 **Supuestos verificados (1 dic 2026):**
 - `cargar_config` rechaza llaves desconocidas (`config.py`, «campo desconocido»).
