@@ -1,6 +1,6 @@
 # Plan: un selector de escenarios claro para un usuario nuevo
 
-> **Estado: decidido, sin empezar (1 de diciembre de 2026).** Toca los dos repos: harvest_sim (catálogo y `/api/escenarios`) y harvest-simu-visualization (HUD y `TraceClient`). Joel tomó las tres decisiones de la sección 8.
+> **Estado: en curso (1 de diciembre de 2026): S1 hecho.** Toca los dos repos: harvest_sim (catálogo y `/api/escenarios`) y harvest-simu-visualization (HUD y `TraceClient`). Joel tomó las tres decisiones de la sección 8.
 
 ## 1. Objetivo y «listo cuando»
 
@@ -259,7 +259,7 @@ Cada escenario agrega: `titulo`, `descripcion`, `grupo`, `orden`, `recomendado`,
 
 | Paso | Estado | PR |
 |---|---|---|
-| S1 | — | — |
+| S1 | Hecho: catálogo, `tiene_azar` y `/api/escenarios` ordenado; `tests/test_catalogo.py` | PR de S1 |
 | S2 | — | — |
 | S3 | — | — |
 

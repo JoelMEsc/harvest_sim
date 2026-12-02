@@ -9,7 +9,9 @@ Arrancar:
 
 Rutas:
     GET  /api/salud
-    GET  /api/escenarios                                       # escenarios de config/ y estrategias (por escenario,
+    GET  /api/escenarios                                       # escenarios de config/, ordenados y con su título,
+                                                               # descripción y grupo (config/catalogo_escenarios.json),
+                                                               # y estrategias (por escenario,
                                                                # las aprendidas solo si tienen tabla entrenada)
     GET  /api/escenarios/{nombre}/trace?seed=0&estrategia=base
     POST /api/simulaciones   {"config": {...}}  o  {"escenario", "estrategia", "seed", "cambios"}
@@ -94,6 +96,40 @@ class Recomendacion(BaseModel):
     seeds: int = Field(default=3, ge=1, le=10)
     max_candidatas: int = Field(default=4, ge=1, le=16)
     modo: str = "hora"
+
+
+CATALOGO = "catalogo_escenarios.json"
+
+
+def cargar_catalogo(carpeta: str | Path) -> dict:
+    """config/catalogo_escenarios.json: títulos y descripciones para mostrar (plan del selector de escenarios). Lo lee
+    solo el servidor: no entra a cargar_config ni al trace. Sin el archivo, un catálogo vacío."""
+    ruta = Path(carpeta) / CATALOGO
+    if not ruta.is_file():
+        return {"grupos": {}, "escenarios": {}, "estrategias": {}}
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    return {"grupos": datos.get("grupos", {}), "escenarios": datos.get("escenarios", {}),
+            "estrategias": datos.get("estrategias", {}), "duraciones_medidas": datos.get("duraciones_medidas")}
+
+
+def tiene_azar(config: dict) -> bool:
+    """¿La semilla cambia el resultado? Se calcula de la configuración cruda, sin armar el mundo:
+    - incertidumbre: rendimiento con mínimo distinto del máximo, duración extra o retraso de mensajes;
+    - G realista: un cultivo con cv_rendimiento > 0 (el mapa de rendimiento depende de la semilla)."""
+    inc = config.get("incertidumbre") or {}
+    rendimiento = inc.get("rendimiento") or {}
+    if rendimiento and rendimiento.get("minimo") != rendimiento.get("maximo"):
+        return True
+    if (inc.get("duracion_extra_maxima") or 0) > 0:
+        return True
+    retraso = inc.get("retraso_mensajes") or {}
+    if (retraso.get("probabilidad") or 0) > 0 and (retraso.get("maximo") or 0) > 0:
+        return True
+    cultivo = (config.get("real") or {}).get("cultivo")
+    if cultivo:
+        from .fichas import cargar_ficha
+        return cargar_ficha(cultivo).si.get("cv_rendimiento", 0) > 0
+    return False
 
 
 def _dashboard_finanzas():
@@ -247,10 +283,28 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
 
     @app.get("/api/escenarios")
     def listar() -> dict:
+        """Los escenarios ordenados por grupo (campo real, estudio, prueba) y orden, con los textos del catálogo.
+        Lo que ya existía (nombre, parametros, estrategias y la lista general) no cambia: un cliente viejo sigue
+        funcionando. Un escenario sin entrada en el catálogo sale con su nombre como título, en «prueba»."""
         todos = escenarios()
-        return {"escenarios": [{"nombre": n, "parametros": _parametros(c), "estrategias": estrategias_de(n, c)}
-                               for n, c in todos.items()],
-                "estrategias": list(ESTRATEGIAS) + list(ESTRATEGIAS_APRENDIDAS)}
+        catalogo = cargar_catalogo(carpeta)
+        grupos = catalogo["grupos"]
+        filas = []
+        for n, c in todos.items():
+            info = catalogo["escenarios"].get(n, {})
+            grupo = info.get("grupo", "prueba")
+            filas.append({
+                "nombre": n, "parametros": _parametros(c), "estrategias": estrategias_de(n, c),
+                "titulo": info.get("titulo", n), "descripcion": info.get("descripcion", ""),
+                "grupo": grupo, "orden": info.get("orden", 999), "recomendado": bool(info.get("recomendado", False)),
+                "duracion_aprox_s": info.get("duracion_aprox_s"), "con_azar": tiene_azar(c),
+                "estrategia_sugerida": info.get("estrategia_sugerida"),
+            })
+        filas.sort(key=lambda f: (grupos.get(f["grupo"], {}).get("orden", 999), f["orden"], f["nombre"]))
+        return {"escenarios": filas,
+                "estrategias": list(ESTRATEGIAS) + list(ESTRATEGIAS_APRENDIDAS),
+                "grupos": grupos, "estrategias_info": catalogo["estrategias"],
+                "duraciones_medidas": catalogo.get("duraciones_medidas")}
 
     @app.get("/api/escenarios/{nombre}/trace")
     def trace_de_escenario(nombre: str, seed: int | None = Query(default=None, ge=0),

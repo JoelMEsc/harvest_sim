@@ -704,3 +704,15 @@ Formato por entrada:
 - **Medido para el plan:** `anticipada_plus` corre a ~4 500 ticks/s en A, ~255 en G, ~180 en G real (1.44 s de campo por tick, después de #64) y ~120 en 100 ha. En G real cabe desde ×1 (tiempo real) hasta unas 250 veces más rápido.
 - **Coordinación con `docs/planes/plan_eventos_nivel1.md` (Oswaldo, 1 dic):** ese plan ya diseña las averías y los obstáculos nuevos (`DESCOMPUESTO`, `mundo.aplicar_evento`, `FALLA`) y deja como «nivel 2» meterlos en vivo. El plan de tiempo real es ese nivel 2: las averías y los obstáculos que pide el usuario usan `aplicar_evento`, no un mecanismo propio.
 - **Hecho ahora:** `.env` en `.gitignore`, para que el token del bot nunca se suba.
+
+## 2026-12-01 — Selector de escenarios, S1: catálogo de títulos y descripciones
+- **Estado:** DECIDIDO (plan `docs/planes/plan_selector_escenarios.md`).
+- **Decisión:**
+  - `config/catalogo_escenarios.json` guarda, por escenario: título, descripción, grupo (`principal`, `estudio` o `prueba`), orden, si es el recomendado, duración aproximada y estrategia sugerida. También el título y la descripción de cada estrategia.
+  - Lo lee solo el servidor (`servidor.cargar_catalogo`).
+  - `GET /api/escenarios` sale ordenado por grupo y orden, con esos campos más `con_azar`.
+  - Si un escenario tiene azar lo calcula `servidor.tiene_azar` a partir de la configuración: incertidumbre distinta de cero, o un cultivo de G realista con `cv_rendimiento > 0`.
+- **Por qué un archivo aparte:** `cargar_config` rechaza llaves desconocidas, y la configuración entra completa al trace. Poner los textos en cada escenario cambiaría los bytes de A–F.
+- **Por qué no se renombran los escenarios:** sus nombres internos están en documentos, experimentos, tablas Q, traces exportados y pruebas. El título resuelve el problema sin romper nada de eso.
+- **Por qué el azar se calcula:** escrito a mano se desincronizaría. Una prueba compara dos semillas en A y E (iguales) y en F (distintas).
+- **Compatibilidad:** los campos se agregan; un cliente viejo sigue funcionando. Un escenario sin entrada sale con su nombre como título, y una prueba exige que todos tengan entrada.

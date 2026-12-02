@@ -255,3 +255,8 @@
     2. **Huecos:** faltaba exigir que el catálogo describa todas las estrategias y anotar cuándo se midieron las duraciones.
     3. **Simulación a mano:** al elegir A, la semilla se desactiva y se manda 0; `Simulate` debe mandar el Id; `tiene_azar` de G real necesita leer la ficha del cultivo, porque el escenario crudo solo trae la ruta. Corregido.
   - Joel decidió las tres preguntas, con la opción recomendada en cada una: se ven los 12 escenarios ordenados y etiquetados; al abrir Unity se ve G real local (regenerado); las estrategias llevan nombres simples, con el nombre interno en el tooltip.
+- **2026-12-01, selector de escenarios S1:**
+  - `config/catalogo_escenarios.json` (12 escenarios y 6 estrategias), `servidor.tiene_azar` y `/api/escenarios` ordenado: G real primero y recomendado, después las versiones de estudio y al final A–F.
+  - Tienen azar F, G con imprevistos y los dos de G real.
+  - `tests/test_catalogo.py`.
+  - **Sigue S2 (Unity).**

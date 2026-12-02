@@ -25,7 +25,7 @@ La simulación está escrita en Python y produce un log por corrida (`trace.json
 > - G con incertidumbre.
 > - G realista (máquinas reales, trace 2.5) y recomendación de flota por ganancia neta con plazo (RF, F1–F9).
 >
-> Hay 996 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
+> Hay 1032 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
 
 ---
 
@@ -325,7 +325,7 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 ## Pruebas y CI
 
 ```bash
-pytest                                                    # 996 pruebas
+pytest                                                    # 1032 pruebas
 pytest tests/test_integracion.py                          # corridas completas de A–F (y D, E, F con las 4 estrategias)
 pytest tests/test_terreno_integracion.py                  # G completo: R10, R12, R13 y compactación del suelo
 python tools/verificar_terreno.py                         # G × 4 estrategias × 20 seeds (~3 min), revisado desde el trace

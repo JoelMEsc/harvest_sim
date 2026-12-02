@@ -50,7 +50,7 @@ El trace también trae `tiempo_ocioso_cosechadora`, que es el promedio por cosec
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .     # incluye shapely, pyproj y rasterio (mapa y relieve)
-pytest                                                   # 996 pruebas
+pytest                                                   # 1032 pruebas
 bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~3 min con 24 núcleos)
 ```
 
