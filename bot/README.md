@@ -24,7 +24,7 @@ pip install -r requirements.txt
 3. Copia la plantilla y llena tus datos:
 
 ```bash
-cp .env.ejemplo .env
+cp .env.example .env
 ```
 
 Edita `bot/.env` (nunca se sube a git):
