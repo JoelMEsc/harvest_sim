@@ -732,3 +732,24 @@ Formato por entrada:
   - lista desplegada de 430 px, para leer los títulos completos;
   - el subtítulo del encabezado cortado con «…» para que no se encime con los selectores.
 - **Compatibilidad:** sin servidor, o con uno viejo, se ven los nombres internos, como antes. La escena se actualiza con `Harvest Sim > Actualizar selector de escenarios`, sin reconstruir el HUD.
+
+## 2026-12-02 — Bot de Telegram (Fase 1): `python-telegram-bot` sobre la REST API existente
+- **Estado:** DECIDIDO e implementado en `bot/` (`docs/guia_bot_telegram.md`, Fase 1).
+- **Quién:** Ilan Narváez.
+- **Decisión:**
+  1. **Construir la Fase 1 únicamente sobre la REST API existente**, sin implementar WebSockets ni modificar el servidor ni la simulación. Los objetivos principales (iniciar simulaciones, obtener métricas, costos en MXN, recomendar flotas con avance y compartir el dashboard) quedan cubiertos por completo con las rutas REST actuales; los WebSockets (`docs/planes/plan_tiempo_real.md`, M4) quedan reservados para control interactivo en vivo y Unity en tiempo real.
+  2. **Librería:** `python-telegram-bot==21.10` con `httpx==0.28.1` y `python-dotenv==1.0.1`, en `bot/requirements.txt` separado del simulador y con un job independiente en `.github/workflows/ci.yml`.
+  3. **Comandos y prioridad:** `/estado`, `/ayuda` (y `/start`) como base de verificación, seguidos de `/escenarios` (con botones inline para inspeccionar y correr), `/correr`, `/campo` (validando límites antes de simular) y `/recomendar` (editando un único mensaje con el avance cada 3 s solo cuando el texto cambia).
+  4. **Formato en texto plano:** los mensajes se envían sin `parse_mode` Markdown para evitar errores de escape con identificadores con guiones bajos (`escenario_g_real`, `anticipada_plus`) y URLs con parámetros; las unidades se formatean para el usuario (`$MXN` con comas, horas a 1 decimal, hectáreas y toneladas).
+  5. **Seguridad:** `CHATS_PERMITIDOS` es obligatorio al arrancar (`bot/harvest_bot/principal.py` rechaza iniciar sin al menos un `chat_id`) y se opera por *long polling*, manteniendo el servidor solo en `127.0.0.1`.
+- **Alternativas consideradas:**
+  - implementar primero WebSockets (`plan_tiempo_real.md`) antes del bot;
+  - usar `aiogram` en lugar de `python-telegram-bot`;
+  - formatear respuestas con `MarkdownV2`;
+  - permitir acceso abierto si `CHATS_PERMITIDOS` está vacío.
+- **Por qué se descartaron:**
+  - Telegram limita las ediciones de mensaje a una cada pocos segundos y no aprovecha el streaming tick a tick de WebSockets; el costo de refactorizar `simulacion.py` y coordinar eventos de nivel 1 no es necesario para lanzar corridas y ver resultados.
+  - `python-telegram-bot` tiene API asíncrona madura, `concurrent_updates(True)` integrado y pruebas limpias sin red.
+  - `MarkdownV2` rompe fácilmente ante guiones bajos, puntos y URLs; el texto plano estructurado es más confiable.
+  - Sin lista blanca de chats, cualquiera podría lanzar recomendaciones de hasta 30 min y saturar la máquina.
+
