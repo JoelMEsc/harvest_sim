@@ -148,3 +148,23 @@ Cuando el servidor tenga sesiones (`docs/planes/plan_tiempo_real.md`), el bot su
   1. `docs/estado_y_pendientes.md`;
   2. `src/harvest_sim/servidor.py` y `tests/test_servidor.py`;
   3. el plan de tiempo real, antes de la fase 3.
+
+## 10. Integración con el dashboard web (2 dic 2026)
+
+El dashboard (`web/`, publicado en Firebase: https://harvest-db977.web.app) tiene una página **Telegram** que muestra en vivo lo que hace el bot. Para aparecer ahí, el bot registra cada comando que atiende:
+
+```http
+POST /api/actividad
+X-Harvest-Token: <HARVEST_BOT_TOKEN>        # solo si el servidor define esa variable
+Content-Type: application/json
+
+{"tipo": "bot_comando", "origen": "bot", "mensaje": "/correr escenario_g_real anticipada_plus",
+ "datos": {"comando": "/correr", "escenario": "escenario_g_real"}, "enlace": "/corridas/escenario_g_real__anticipada_plus__s0"}
+```
+
+- `tipo`: `corrida`, `sesion`, `recomendacion`, `bot_comando`, `publicacion` o `aviso`. `origen`: `bot`.
+- **No mandes el chat_id ni el nombre del usuario** en `datos`: la actividad es pública en el dashboard.
+- Con `HARVEST_FIRESTORE=1` el servidor la copia a Firestore (colección `actividad`); sin eso queda en memoria (`GET /api/actividad`).
+- **Enlaces profundos** que el bot puede mandar al usuario: `https://harvest-db977.web.app/corridas/<id>` (id = `<escenario>__<estrategia>__s<seed>`), `/en-vivo/<sesion>` (una sesión abierta con `POST /api/sesiones`), `/experimentos/<nombre>`.
+- Para que una corrida del bot quede en el dashboard: `POST /api/publicar` con el mismo cuerpo que `/api/simulaciones` (devuelve `{"id"}`); para una sesión en vivo terminada, `POST /api/sesiones/{id}/publicar`.
+- La fase 3 (tiempo real) ya tiene servidor: `POST /api/sesiones`, `WS /ws/sesiones/{id}` y `POST /api/sesiones/{id}/comandos` con `origen: "bot"` (ver `docs/planes/plan_tiempo_real.md` y `src/harvest_sim/sesiones.py`).

@@ -25,6 +25,20 @@ Costos y flota (plan docs/planes/plan_finanzas_flota.md, F6):
     GET  /dashboard/simulacion?largo_m=&ancho_m=&cosechadoras=&carros=&seed=&modo=   # página económica (F7)
     GET  /dashboard/{id}                                       # página de una recomendación (F7)
 
+Tiempo real (docs/planes/plan_tiempo_real.md, T3–T4) y dashboard web (web/, Firebase):
+    POST   /api/sesiones      {"escenario"|"campo", "estrategia", "seed", "factor"} -> 201 {"id", "ws"}; 429 en el tope
+    GET    /api/sesiones                                       # id, escenario, tick, estado, observadores
+    GET    /api/sesiones/{id}
+    POST   /api/sesiones/{id}/comandos {"comando", "parametros", "origen"} -> {"aceptado"}
+    GET    /api/sesiones/{id}/trace                            # al terminar
+    POST   /api/sesiones/{id}/publicar                         # el trace de la sesión a Firestore
+    DELETE /api/sesiones/{id}
+    WS     /ws/sesiones/{id}  servidor -> cliente: cabecera, sincronia, ticks, estado, comando, fin, error;
+                              cliente -> servidor: {"tipo": "comando", "comando", "parametros", "origen"}
+    GET    /api/actividad                                      # últimos eventos (servidor, bot, dashboard)
+    POST   /api/actividad     {"tipo", "origen", "mensaje", "datos"}   # el bot registra lo que hace (X-Harvest-Token)
+    POST   /api/publicar      (el cuerpo de /api/simulaciones) + "titulo"   # corre y publica en Firestore
+
 Errores: 404 escenario o recomendación desconocidos; 422 configuración, estrategia, campo o trace inválidos (con
 la lista de errores); 503 si la simulación aún no está disponible.
 
@@ -34,23 +48,24 @@ fila y su estado dice su lugar. Viven en memoria: se pierden si el servidor se r
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import json
 import os
 import queue
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .aprendizaje import ruta_tabla
 from .datos.experimentos import ESTRATEGIAS, ESTRATEGIAS_APRENDIDAS, aplicar_estrategia, simulador_real
-from .datos.formato import SCHEMA_VERSION
+from .datos.formato import COMANDOS, ORIGENES_COMANDO, SCHEMA_VERSION, VERSIONES_ACEPTADAS
 from .datos.validacion import validar_trace
 from .datos.finanzas import MODOS_DE_COBRO, economia
 from .fichas import cargar_precios
@@ -60,6 +75,10 @@ RAIZ = Path(__file__).resolve().parents[2]
 TAMANO_CACHE = 64
 # Orígenes locales (Editor de Unity no los necesita; el visor WebGL sí, en la entrega final).
 ORIGENES_LOCALES = r"https?://(localhost|127\.0\.0\.1)(:\d+)?"
+# Además, el dashboard publicado en Firebase Hosting, que habla con este servidor en la máquina de quien lo abre.
+ORIGENES_PERMITIDOS = (r"(https?://(localhost|127\.0\.0\.1)(:\d+)?"
+                       r"|https://harvest-db977\.(web\.app|firebaseapp\.com))")
+MAX_ACTIVIDAD = 200
 
 
 MAX_COSECHADORAS = MAX_CARROS = 4  # el patio del campo generado tiene 8 bases
@@ -95,6 +114,32 @@ class Recomendacion(BaseModel):
     max_carros: int = Field(default=MAX_CARROS, ge=1, le=MAX_CARROS)
     seeds: int = Field(default=3, ge=1, le=10)
     max_candidatas: int = Field(default=4, ge=1, le=16)
+    modo: str = "hora"
+
+
+class NuevaSesion(Simulacion):
+    """Cuerpo de POST /api/sesiones: lo mismo que una simulación, más la velocidad inicial (×tiempo real; 0 = lo
+    más rápido posible)."""
+    factor: float = Field(default=60.0, ge=0, le=100_000)
+
+
+class Comando(BaseModel):
+    comando: str
+    parametros: dict = Field(default_factory=dict)
+    origen: str = "api"
+
+
+class Actividad(BaseModel):
+    tipo: str = Field(pattern="^(corrida|sesion|recomendacion|bot_comando|publicacion|aviso)$")
+    origen: str = Field(pattern="^(servidor|bot|publicador|dashboard)$")
+    mensaje: str = Field(max_length=500)
+    datos: dict = Field(default_factory=dict)
+    enlace: str | None = None
+
+
+class Publicacion(Simulacion):
+    titulo: str | None = None
+    grupo: str | None = None
     modo: str = "hora"
 
 
@@ -184,9 +229,11 @@ def _parametros(config: dict) -> dict:
 
 def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: str | Path | None = None,
               nombre_simulador: str | None = None, recomendador: Callable | None = None,
-              precios: dict | None = None) -> FastAPI:
+              precios: dict | None = None, sesiones=None, publicador: Callable | None = None) -> FastAPI:
     """Crea la aplicación. `simulador(config_dict) -> trace` y `recomendador(campo, precios, opciones, avance) ->
-    resultado` son inyectables (pruebas y modo de ejemplo); `precios` es la ficha ya cargada (F3)."""
+    resultado` son inyectables (pruebas y modo de ejemplo); `precios` es la ficha ya cargada (F3). `sesiones` es el
+    GestorSesiones (tiempo real) y `publicador()` devuelve un `publicar.Publicador` (Firestore); los dos se crean
+    solos si no se dan."""
     if simulador is None:
         modo = os.environ.get("HARVEST_SIMULADOR", "real")
         simulador, nombre_simulador = (simulador_ejemplo, "ejemplo") if modo == "ejemplo" else (simulador_real, "real")
@@ -230,8 +277,16 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
 
     app = FastAPI(title="harvest_sim", version=SCHEMA_VERSION,
                   description="Corre simulaciones de harvest_sim y entrega traces validados.")
-    app.add_middleware(CORSMiddleware, allow_origin_regex=ORIGENES_LOCALES, allow_methods=["GET", "POST"],
-                       allow_headers=["*"])
+    app.add_middleware(CORSMiddleware, allow_origin_regex=ORIGENES_PERMITIDOS,
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["*"])
+
+    @app.middleware("http")
+    async def red_privada(request: Request, call_next):
+        """Private Network Access: el dashboard publicado (https) puede llamar a este servidor en localhost."""
+        respuesta = await call_next(request)
+        if request.headers.get("access-control-request-private-network") == "true":
+            respuesta.headers["Access-Control-Allow-Private-Network"] = "true"
+        return respuesta
 
     def escenarios() -> dict[str, dict]:
         return {ruta.stem: json.loads(ruta.read_text(encoding="utf-8"))
@@ -272,7 +327,10 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
 
     @app.get("/api/salud")
     def salud() -> dict:
-        return {"estado": "ok", "schema_version": SCHEMA_VERSION, "simulador": nombre_simulador or "personalizado"}
+        # `schema_version` se queda en la base (clientes viejos la comparan); las demás dicen qué puede salir.
+        return {"estado": "ok", "schema_version": SCHEMA_VERSION, "schema_version_max": VERSIONES_ACEPTADAS[-1],
+                "schema_versiones": list(VERSIONES_ACEPTADAS), "simulador": nombre_simulador or "personalizado",
+                "sesiones": True, "firestore": publicador_disponible()}
 
     def estrategias_de(nombre: str, config: dict) -> list[str]:
         """Las 4 de coordinación siempre; las aprendidas (M1) solo si el escenario tiene su tabla entrenada."""
@@ -435,6 +493,233 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
         if not existe:
             raise HTTPException(404, f"recomendación {rid!r} no existe")
         return estado_publico(rid)
+
+    # ---------------------------------------------------------------- tiempo real (T3–T4)
+
+    gestor = [sesiones]
+    actividad: deque[dict] = deque(maxlen=MAX_ACTIVIDAD)
+    publicadores: list = []
+
+    def gestor_sesiones():
+        if gestor[0] is None:
+            from .sesiones import GestorSesiones
+            gestor[0] = GestorSesiones()
+        return gestor[0]
+
+    def publicador_disponible() -> bool:
+        if publicador is not None:
+            return True
+        from .publicar import ruta_credenciales
+        return ruta_credenciales() is not None
+
+    def publicador_de():
+        if not publicadores:
+            try:
+                if publicador is not None:
+                    publicadores.append(publicador())
+                else:
+                    from .publicar import Publicador
+                    publicadores.append(Publicador())
+            except Exception as exc:  # noqa: BLE001 — sin credenciales o sin firebase-admin
+                raise HTTPException(503, f"Firestore no está disponible: {exc}") from exc
+        return publicadores[0]
+
+    def registrar_actividad(evento: dict, a_firestore: bool = True) -> dict:
+        from .publicar import ahora_iso
+        evento = {"enlace": None, "datos": {}, **evento, "creado": ahora_iso()}
+        evento.setdefault("id", f"local-{len(actividad) + 1}")
+        actividad.appendleft(evento)
+        if a_firestore and os.environ.get("HARVEST_FIRESTORE") == "1" and publicador_disponible():
+            try:
+                evento["id"] = publicador_de().actividad({k: v for k, v in evento.items() if k != "id"})
+            except Exception:  # noqa: BLE001 — la actividad es informativa; no rompe la petición
+                pass
+        return evento
+
+    def error_sesion(exc) -> HTTPException:
+        return HTTPException(exc.codigo, exc.mensaje)
+
+    @app.on_event("shutdown")
+    def apagar() -> None:
+        if gestor[0] is not None:
+            gestor[0].cerrar_todas()
+
+    @app.post("/api/sesiones", status_code=201)
+    def nueva_sesion(cuerpo: NuevaSesion) -> dict:
+        from .sesiones import SesionError
+        config = config_de_cuerpo(cuerpo)
+        etiqueta = {"escenario": cuerpo.escenario or ("campo" if cuerpo.campo else config.get("nombre", "config")),
+                    "estrategia": cuerpo.estrategia, "seed": config.get("seed")}
+        try:
+            sesion = gestor_sesiones().crear(config, etiqueta, cuerpo.factor)
+        except SesionError as exc:
+            raise error_sesion(exc) from exc
+        registrar_actividad({"tipo": "sesion", "origen": "servidor",
+                             "mensaje": f"sesión {sesion.id} abierta: {etiqueta['escenario']}",
+                             "datos": {**etiqueta, "sesion": sesion.id}, "enlace": f"/en-vivo/{sesion.id}"})
+        return {"id": sesion.id, "ws": f"/ws/sesiones/{sesion.id}"}
+
+    @app.get("/api/sesiones")
+    def listar_sesiones() -> dict:
+        g = gestor_sesiones()
+        return {"sesiones": g.listar(), "maximo": g.maximo}
+
+    def sesion_de(sid: str):
+        from .sesiones import SesionError
+        try:
+            return gestor_sesiones().obtener(sid)
+        except SesionError as exc:
+            raise error_sesion(exc) from exc
+
+    @app.get("/api/sesiones/{sid}")
+    def ver_sesion(sid: str) -> dict:
+        return sesion_de(sid).resumen()
+
+    def validar_comando_http(cuerpo: Comando) -> None:
+        validos = (*COMANDOS, "pausar", "reanudar", "velocidad")
+        if cuerpo.comando not in validos:
+            raise HTTPException(422, {"mensaje": "comando inválido", "errores": [f"use uno de {list(validos)}"]})
+        if cuerpo.origen not in ORIGENES_COMANDO:
+            raise HTTPException(422, {"mensaje": "origen inválido",
+                                      "errores": [f"use uno de {list(ORIGENES_COMANDO)}"]})
+
+    @app.post("/api/sesiones/{sid}/comandos", status_code=202)
+    def comandar_sesion(sid: str, cuerpo: Comando) -> dict:
+        from .sesiones import SesionError
+        validar_comando_http(cuerpo)
+        sesion = sesion_de(sid)
+        try:
+            sesion.comandar(cuerpo.comando, cuerpo.parametros, cuerpo.origen)
+        except SesionError as exc:
+            raise error_sesion(exc) from exc
+        return {"aceptado": True, "tick_actual": sesion.tick,
+                "nota": "los comandos que cambian el resultado se aplican al inicio del tick siguiente"}
+
+    @app.get("/api/sesiones/{sid}/trace")
+    def trace_de_sesion(sid: str) -> dict:
+        sesion = sesion_de(sid)
+        if sesion.trace is None:
+            raise HTTPException(409, f"la sesión {sid} todavía no termina (estado: {sesion.estado})")
+        return sesion.trace
+
+    @app.post("/api/sesiones/{sid}/publicar")
+    def publicar_sesion(sid: str) -> dict:
+        from .publicar import id_corrida
+        sesion = sesion_de(sid)
+        if sesion.trace is None:
+            raise HTTPException(409, f"la sesión {sid} todavía no termina")
+        e = sesion.etiqueta
+        cid = f"sesion-{id_corrida(e['escenario'], e['estrategia'] or 'base', e['seed'] or 0)}-{sid}"
+        publicar_trace(sesion.trace, cid, e["escenario"], e["estrategia"] or "base", e["seed"] or 0,
+                       titulo=f"Sesión en vivo {sid}: {e['escenario']}", grupo="sesion", origen="sesion")
+        return {"id": cid}
+
+    @app.delete("/api/sesiones/{sid}")
+    def cerrar_sesion(sid: str) -> dict:
+        from .sesiones import SesionError
+        try:
+            gestor_sesiones().cerrar(sid)
+        except SesionError as exc:
+            raise error_sesion(exc) from exc
+        return {"cerrada": sid}
+
+    @app.websocket("/ws/sesiones/{sid}")
+    async def ws_sesion(websocket: WebSocket, sid: str) -> None:
+        from .sesiones import SesionError
+        await websocket.accept()
+        try:
+            sesion = gestor_sesiones().obtener(sid)
+        except SesionError as exc:
+            await websocket.send_json({"tipo": "error", "mensaje": exc.mensaje})
+            await websocket.close(code=4404)
+            return
+        cola: asyncio.Queue = asyncio.Queue()
+        bucle = asyncio.get_running_loop()
+        oid = sesion.observar(lambda msg: bucle.call_soon_threadsafe(cola.put_nowait, msg))
+
+        async def enviar() -> None:
+            while True:
+                msg = await cola.get()
+                await websocket.send_json(msg)
+
+        async def recibir() -> None:
+            while True:
+                datos = await websocket.receive_json()
+                if not isinstance(datos, dict) or datos.get("tipo") != "comando":
+                    await websocket.send_json({"tipo": "comando", "error": "se esperaba {tipo: 'comando', ...}"})
+                    continue
+                try:
+                    cuerpo = Comando(comando=str(datos.get("comando")), parametros=datos.get("parametros") or {},
+                                     origen=str(datos.get("origen", "api")))
+                    validar_comando_http(cuerpo)
+                    sesion.comandar(cuerpo.comando, cuerpo.parametros, cuerpo.origen)
+                except HTTPException as exc:
+                    await websocket.send_json({"tipo": "comando", "comando": datos.get("comando"),
+                                               "error": str(exc.detail)})
+                except (SesionError, ValueError) as exc:
+                    await websocket.send_json({"tipo": "comando", "comando": datos.get("comando"),
+                                               "error": getattr(exc, "mensaje", str(exc))})
+
+        tareas = [asyncio.create_task(enviar()), asyncio.create_task(recibir())]
+        try:
+            await asyncio.wait(tareas, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for t in tareas:
+                t.cancel()
+            sesion.dejar(oid)
+
+    # ---------------------------------------------------------------- actividad y Firestore (dashboard web)
+
+    @app.get("/api/actividad")
+    def ver_actividad(limite: int = Query(default=50, ge=1, le=MAX_ACTIVIDAD)) -> dict:
+        return {"actividad": list(actividad)[:limite]}
+
+    @app.post("/api/actividad", status_code=201)
+    def nueva_actividad(cuerpo: Actividad, x_harvest_token: str | None = Header(default=None)) -> dict:
+        token = os.environ.get("HARVEST_BOT_TOKEN")
+        if token and x_harvest_token != token:
+            raise HTTPException(401, "falta X-Harvest-Token o no coincide con HARVEST_BOT_TOKEN")
+        return registrar_actividad(cuerpo.model_dump())
+
+    def publicar_trace(trace: dict, cid: str, escenario: str, estrategia: str, seed: int, *, titulo: str | None,
+                       grupo: str, origen: str, modo: str = "hora") -> str:
+        econ = None
+        if trace.get("mundo", {}).get("segundos_por_tick"):
+            try:
+                econ = economia(trace, precios_de(), modo)
+            except (ValueError, KeyError):
+                econ = None
+        pub = publicador_de()
+        try:
+            pub.corrida(trace, id=cid, escenario=escenario, estrategia=estrategia, seed=seed,
+                        titulo=titulo, grupo=grupo, origen=origen, economia=econ)
+        except Exception as exc:  # noqa: BLE001 — error de red o de permisos de Firestore
+            raise HTTPException(502, f"no se pudo publicar en Firestore: {exc}") from exc
+        registrar_actividad({"tipo": "publicacion", "origen": "servidor", "mensaje": f"corrida publicada: {cid}",
+                             "datos": {"corrida": cid}, "enlace": f"/corridas/{cid}"})
+        return cid
+
+    @app.post("/api/publicar")
+    def publicar(cuerpo: Publicacion) -> dict:
+        from .publicar import id_corrida
+        config = config_de_cuerpo(cuerpo)
+        trace = correr(config)
+        estrategia = cuerpo.estrategia or ("anticipada_plus" if cuerpo.campo else "base")
+        seed = config.get("seed") or 0
+        titulo = cuerpo.titulo
+        if cuerpo.campo is not None:
+            escenario = f"campo_{cuerpo.campo.largo_m:g}x{cuerpo.campo.ancho_m:g}m_{cuerpo.cosechadoras}c{cuerpo.carros}k"
+            grupo = "campo"
+            titulo = titulo or f"Campo de {cuerpo.campo.largo_m:g} × {cuerpo.campo.ancho_m:g} m"
+        else:
+            escenario = cuerpo.escenario or config.get("nombre", "config")
+            info = cargar_catalogo(carpeta)["escenarios"].get(escenario, {})
+            grupo = cuerpo.grupo or info.get("grupo", "prueba")
+            titulo = titulo or info.get("titulo")
+        cid = id_corrida(escenario, estrategia, seed)
+        publicar_trace(trace, cid, escenario, estrategia, seed, titulo=titulo, grupo=grupo,
+                       origen="dashboard", modo=cuerpo.modo)
+        return {"id": cid}
 
     return app
 

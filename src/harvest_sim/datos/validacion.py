@@ -18,6 +18,8 @@ from .formato import (
     CAMPOS_AGENTE,
     CAMPOS_AGENTE_OBLIGATORIOS,
     CAMPOS_EVENTO,
+    COMANDOS,
+    ORIGENES_COMANDO,
     CAMPOS_EVENTO_OPCIONALES,
     CAMPOS_MUNDO_23,
     EVENTOS_DESDE,
@@ -363,6 +365,13 @@ def validar_trace(trace, retraso_maximo: int | None = None, avisos: list[str] | 
             if CATEGORIA[tipo] < ultima_categoria:
                 error(f"{pref}: fuera de orden (dentro del tick van entregas, agentes, mundo y envíos)")
             ultima_categoria = max(ultima_categoria, CATEGORIA[tipo])
+
+            if tipo == "COMANDO":
+                if e["comando"] not in COMANDOS:
+                    error(f"{pref}: comando debe ser uno de {list(COMANDOS)}")
+                if e["origen"] not in ORIGENES_COMANDO:
+                    error(f"{pref}: origen debe ser uno de {list(ORIGENES_COMANDO)}")
+                continue
 
             if tipo == "AGENTE":
                 ident, nuevos = e["id"], e["set"]
