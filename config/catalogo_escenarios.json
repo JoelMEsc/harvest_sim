@@ -1,0 +1,110 @@
+{
+  "_nota": "Textos para mostrar los escenarios y las estrategias a un usuario (Unity, por GET /api/escenarios). Lo lee solo el servidor: no entra a cargar_config ni al trace, así que no cambia ningún resultado. Si el escenario tiene azar, el servidor lo calcula (servidor.tiene_azar). Plan: docs/planes/plan_selector_escenarios.md.",
+  "duraciones_medidas": "2026-12-01, una corrida con anticipada_plus, después de harvest_sim #64",
+  "grupos": {
+    "principal": {"titulo": "Campo real", "etiqueta": "", "orden": 1},
+    "estudio": {"titulo": "Versiones de estudio de El Pueblito", "etiqueta": "Estudio", "orden": 2},
+    "prueba": {"titulo": "Escenarios de prueba (entregas 1 y 2)", "etiqueta": "Prueba", "orden": 3}
+  },
+  "escenarios": {
+    "escenario_g_real": {
+      "titulo": "El Pueblito · máquinas reales",
+      "descripcion": "El campo real de Teocaltiche, Jalisco (25.5 ha), con cosechadoras John Deere S7 700 y carros Kinze 1121 a su velocidad real. El reloj va en horas y el grano en toneladas.",
+      "grupo": "principal", "orden": 1, "recomendado": true,
+      "duracion_aprox_s": 40, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_g_real_incertidumbre": {
+      "titulo": "El Pueblito · máquinas reales con imprevistos",
+      "descripcion": "Las mismas máquinas reales, pero con transferencias que a veces tardan más y mensajes que se retrasan; el carro recibe el grano en marcha y la velocidad depende del suelo. Cada semilla da una corrida distinta.",
+      "grupo": "principal", "orden": 2,
+      "duracion_aprox_s": 30, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_g": {
+      "titulo": "El Pueblito · cuadrícula simple",
+      "descripcion": "El Pueblito en una cuadrícula de 12 m, con máquinas que se mueven celda por celda, sin hileras ni tiempo real. Es la base de las comparaciones del terreno real.",
+      "grupo": "estudio", "orden": 1,
+      "duracion_aprox_s": 6, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_g_hileras": {
+      "titulo": "El Pueblito · con hileras y vueltas",
+      "descripcion": "El Pueblito respetando las hileras del maíz: abre la cabecera, cosecha a lo largo del surco y da vueltas con radio de giro, sin pisar cultivo.",
+      "grupo": "estudio", "orden": 2,
+      "duracion_aprox_s": 5, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_g_en_marcha": {
+      "titulo": "El Pueblito · hileras y descarga en marcha",
+      "descripcion": "Como «con hileras y vueltas», pero el carro recibe el grano al lado de la cosechadora sin que ella se detenga.",
+      "grupo": "estudio", "orden": 3,
+      "duracion_aprox_s": 5, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_g_incertidumbre": {
+      "titulo": "El Pueblito · cuadrícula con imprevistos",
+      "descripcion": "La cuadrícula simple de El Pueblito con rendimiento que varía por celda, transferencias que a veces tardan más y mensajes que se retrasan. Cada semilla da una corrida distinta.",
+      "grupo": "estudio", "orden": 4,
+      "duracion_aprox_s": 8, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_a": {
+      "titulo": "A · campo chico, 1 cosechadora y 1 carro",
+      "descripcion": "Cuadrícula de 8 × 7 celdas con una cosechadora y un carro: el caso más simple, de la primera entrega.",
+      "grupo": "prueba", "orden": 1,
+      "duracion_aprox_s": 1, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_b": {
+      "titulo": "B · campo mediano, tolva y carro más grandes",
+      "descripcion": "Cuadrícula de 10 × 9 con una cosechadora y un carro de más capacidad.",
+      "grupo": "prueba", "orden": 2,
+      "duracion_aprox_s": 1, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_c": {
+      "titulo": "C · tolva chica y transferencia lenta",
+      "descripcion": "Cuadrícula de 8 × 7 con una cosechadora de tolva chica que se vuelve a llenar antes de que regrese el carro: es donde más se espera.",
+      "grupo": "prueba", "orden": 3,
+      "duracion_aprox_s": 1, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_d": {
+      "titulo": "D · 2 cosechadoras y un solo carro",
+      "descripcion": "Cuadrícula de 10 × 8 donde dos cosechadoras se disputan un carro. Tiene tablas aprendidas (Q-learning y SARSA).",
+      "grupo": "prueba", "orden": 4,
+      "duracion_aprox_s": 1, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_e": {
+      "titulo": "E · 2 cosechadoras, 2 carros y obstáculos",
+      "descripcion": "Cuadrícula de 9 × 8 con dos cosechadoras, dos carros y obstáculos que hay que rodear.",
+      "grupo": "prueba", "orden": 5,
+      "duracion_aprox_s": 1, "estrategia_sugerida": "anticipada_plus"
+    },
+    "escenario_f": {
+      "titulo": "F · combustible escaso e imprevistos",
+      "descripcion": "Cuadrícula de 12 × 9 con dos cosechadoras, dos carros y obstáculos; poco combustible, rendimiento variable y mensajes que se retrasan. Cada semilla da una corrida distinta.",
+      "grupo": "prueba", "orden": 6,
+      "duracion_aprox_s": 1, "estrategia_sugerida": "anticipada_plus"
+    }
+  },
+  "estrategias": {
+    "anticipada_plus": {
+      "titulo": "Aviso anticipado + desde la bodega",
+      "descripcion": "La cosechadora pide carro antes de llenarse (al 70 %), los carros compiten en una subasta y el ganador sale directo de la bodega a la siguiente cosechadora sin volver a su base. Es la que menos espera.",
+      "recomendada": true
+    },
+    "anticipada": {
+      "titulo": "Aviso anticipado",
+      "descripcion": "La cosechadora pide carro antes de llenarse (al 70 %) y los carros compiten en una subasta; después de descargar, el carro vuelve a su base."
+    },
+    "subasta": {
+      "titulo": "Subasta entre carros",
+      "descripcion": "Cuando la cosechadora se llena, pide ofertas y gana el carro que puede llegar antes (Contract Net)."
+    },
+    "base": {
+      "titulo": "Reactiva: pide carro al llenarse",
+      "descripcion": "La cosechadora avisa cuando ya está llena y sale su carro asignado. Es la línea base de la primera entrega."
+    },
+    "qlearning": {
+      "titulo": "Aprendida (Q-learning)",
+      "descripcion": "Una tabla aprendida con Q-learning decide cuándo pedir carro, en lugar del umbral fijo. Solo aparece en los escenarios con tabla entrenada."
+    },
+    "sarsa": {
+      "titulo": "Aprendida (SARSA)",
+      "descripcion": "Una tabla aprendida con SARSA decide cuándo pedir carro, en lugar del umbral fijo. Solo aparece en los escenarios con tabla entrenada."
+    }
+  }
+}

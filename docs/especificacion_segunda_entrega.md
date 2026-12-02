@@ -223,7 +223,7 @@ Python sigue siendo la única fuente de verdad: el servidor corre la simulación
 | Método y ruta | Respuesta |
 |---|---|
 | `GET /api/salud` | `{"estado": "ok", "schema_version": "2.2"}` |
-| `GET /api/escenarios` | Lista de escenarios de `config/` con sus parámetros |
+| `GET /api/escenarios` | Lista de escenarios de `config/` con sus parámetros y estrategias. Desde el 1 dic 2026 sale ordenada (campo real, estudio, prueba) y cada escenario trae además `titulo`, `descripcion`, `grupo`, `orden`, `recomendado`, `duracion_aprox_s`, `con_azar` y `estrategia_sugerida`, sacados de `config/catalogo_escenarios.json` (el azar lo calcula el servidor). La respuesta suma `grupos`, `estrategias_info` (título y descripción de cada estrategia) y `duraciones_medidas`. Lo anterior no cambia |
 | `GET /api/escenarios/{nombre}/trace?seed=0&estrategia=base` | Corre (o devuelve de caché) y entrega el trace validado |
 | `POST /api/simulaciones` | Cuerpo: configuración completa o `{"escenario", "estrategia", "seed", "cambios"}`. Entrega el trace validado; 422 con los errores si la configuración o el trace no son válidos |
 
