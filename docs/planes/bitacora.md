@@ -260,3 +260,8 @@
   - Tienen azar F, G con imprevistos y los dos de G real.
   - `tests/test_catalogo.py`.
   - **Sigue S2 (Unity).**
+- **2026-12-01, selector de escenarios S2 y S3 (Unity #19):**
+  - En Unity el selector muestra títulos y grupos y manda el Id; las estrategias llevan nombre simple; hay una sección «ESCENARIO»; la semilla se desactiva sin azar; al abrir se ve G real.
+  - EditMode 115/115 y PlayMode 17/17, con las 2 pruebas de punta a punta pasando con el servidor real.
+  - Encontrado al probar: el relleno `escenario_a` del selector se tomaba por elección previa (corregido); el encuadre de la vista previa suponía un campo chico (prueba corregida).
+  - Captura en `docs/figuras/unity/selector_escenarios.jpg`. **Plan completo.**
