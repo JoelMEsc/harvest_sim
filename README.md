@@ -17,40 +17,96 @@ Las **cosechadoras** recorren un campo en cuadrícula en serpentina. Cuando una 
 
 La simulación está escrita en Python y produce un log por corrida (`trace.json`). El visor, las métricas, las gráficas, los experimentos y el dashboard **solo leen ese archivo**: la simulación es la única fuente de verdad.
 
-> **Estado (1 de diciembre de 2026): todo integrado en `development`.**
+> **Estado (2 de diciembre de 2026): todo integrado en `development`.**
 > - Segunda entrega: escenarios A–F, subasta Contract Net, despacho anticipado, combustible, costo J y servidor FastAPI.
 > - Campo real de El Pueblito (escenario G, trace 2.3).
 > - Hileras reales con vueltas Dubins y descarga en marcha (trace 2.4).
 > - Despacho aprendido M1 (Q-learning y SARSA).
 > - G con incertidumbre.
 > - G realista (máquinas reales, trace 2.5) y recomendación de flota por ganancia neta con plazo (RF, F1–F9).
+> - Bot de Telegram, fase 1 (`bot/`): corre escenarios, simula campos y recomienda flotas desde el chat.
 >
-> Hay 1032 pruebas. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión. Dónde quedó todo y qué sigue: [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md). Visualización 3D: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
+> Hay 1032 pruebas de la simulación y 17 del bot. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión.
+>
+> - **Para usarlo:** [`docs/manual_usuario.md`](docs/manual_usuario.md).
+> - **Para retomarlo:** [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md).
+> - **Visualización 3D:** [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization).
 
 ---
 
-## Inicio rápido
+## Cómo probarlo (demostración paso a paso)
 
-Requiere Python 3.12.
+Seis pasos, de lo más rápido a lo más completo. Cada uno sirve solo; los tiempos son de una máquina de 24 hilos (2 de diciembre de 2026). El detalle de cada herramienta está en el [manual de usuario](docs/manual_usuario.md).
+
+**Requisitos:**
+- Python 3.12;
+- para el paso 5, Unity **6000.3.7f1**;
+- para el paso 6, una cuenta de Telegram.
+
+**1. Instalar** (una vez, desde la carpeta `harvest_sim`):
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate; en cada terminal nueva
 pip install -r requirements.txt
 pip install -e .
-
-bash scripts/correr_todos.sh     # simula A–G, valida, grafica, corre los experimentos (incluido G) y arma el dashboard
 ```
 
-Al terminar, abre **`runs/dashboard.html`** en el navegador: junta el entorno, los indicadores y los experimentos de A–G en una sola página. La corrida completa tarda unos 3 minutos con 24 núcleos (medido el 30 de noviembre de 2026); casi todo es de los experimentos de 20 seeds, que se reparten entre los núcleos disponibles.
-
-Para comprobar que todo funciona desde cero en una carpeta limpia (crea un entorno virtual temporal, instala, corre `pytest` y `correr_todos.sh`):
+**2. Simular el campo real y revisar el resultado** (~40 s):
 
 ```bash
-bash scripts/verificar_instalacion.sh
+python -m harvest_sim.cli config/escenario_g_real.json --estrategia anticipada_plus --seed 0
+python tools/validar_trace.py runs/escenario_g_real/trace.json      # OK: el trace cumple el contrato
 ```
 
-La simulación es **reproducible**: el mismo escenario con la misma `seed` produce siempre el mismo `trace.json`, byte a byte. Para Unity, levanta el servidor con `bash scripts/servidor.sh` (http://127.0.0.1:8000, documentación en `/docs`). En Unity, el selector muestra los escenarios con nombres en palabras («El Pueblito · máquinas reales», recomendado y primero; después «Estudio · …» y «Prueba · A…F») y el panel explica cada uno. Los textos están en `config/catalogo_escenarios.json`, que no entra al trace; un escenario nuevo necesita su entrada ahí (lo exige `tests/test_catalogo.py`).
+- **Qué imprime:** las métricas. Con seed 0: 25.5 ha cosechadas en **2.58 h** y **114.8 t** entregadas.
+- **Gráficas:** `runs/escenario_g_real/`.
+- **Un escenario chico en 2D** (menos de 1 s): `python -m harvest_sim.cli config/escenario_a.json` y luego `python viz/viewer.py runs/escenario_a/trace.json`. `Espacio` pausa y las flechas avanzan.
+
+**3. Todos los resultados en una página** (~2 min):
+
+```bash
+bash scripts/correr_todos.sh     # simula A–G, valida, grafica, corre los experimentos y arma el dashboard
+```
+
+Abre **`runs/dashboard.html`** en el navegador. Tiene tres paneles:
+- **entorno:** cuadros de cada escenario;
+- **indicadores:** métricas y gráficas;
+- **experimental:** comparación de estrategias con 20 seeds, mapas de calor y sensibilidad.
+
+**4. ¿Cuántas máquinas rentar?** (~5 s para un campo de 6 ha):
+
+```bash
+python tools/recomendar_flota.py --largo 300 --ancho 200 --plazo-dias 1 --salida runs/flota.json
+python viz/dashboard_finanzas.py --recomendacion runs/flota.json --salida runs/flota.html
+```
+
+La terminal imprime la flota recomendada, la ganancia de cada flota en pesos con su IC 95 % y si la recomendación cambia cuando un precio sube o baja 20 %. `runs/flota.html` muestra lo mismo con gráficas y el origen de cada precio. Campos más grandes tardan más: 100 ha, unos 25 min.
+
+**5. Verlo en 3D con Unity** (dos programas a la vez):
+
+1. Terminal 1: `bash scripts/servidor.sh`. Responde en http://127.0.0.1:8000/api/salud y tiene documentación en `/docs`.
+2. Abre [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) con Unity 6000.3.7f1. Usa la rama `dev`, con cámaras, modo noche, minimapa y filtros de visualización.
+3. Abre la escena `Assets/Scenes/HarvestPlayback.unity` y pulsa **Play**.
+4. Pulsa **Simular**: «El Pueblito · máquinas reales» ya viene elegido.
+   - Teclas: `H` muestra todos los controles, `1`–`7` cambian de cámara, `N` activa el modo noche, `M` el minimapa y `V` los filtros de accesibilidad.
+   - **Campo nuevo** simula un campo propio o pide la recomendación de flota, con su dashboard.
+
+**6. Desde Telegram** (opcional):
+
+1. Crea el bot con `@BotFather` y configura `bot/.env` siguiendo [`docs/tutorial_bot_telegram.md`](docs/tutorial_bot_telegram.md).
+2. Con el servidor del paso 5 encendido, en otra terminal: `cd bot && python -m harvest_bot`. Usa su propio entorno, con `bot/requirements.txt`.
+3. En el chat:
+   - `/escenarios` lista los escenarios con botones;
+   - `/campo 300 200 1 1` da los costos en pesos y adjunta el dashboard;
+   - `/recomendar 300 200 1` va mostrando el avance.
+
+**Comprobar que todo funciona:**
+- `pytest` corre las 1032 pruebas (~5 min).
+- `PYTHONPATH=bot:src pytest bot/tests` corre las 17 del bot. Necesitan `bot/requirements.txt`.
+- `bash scripts/verificar_instalacion.sh` instala desde cero en una carpeta temporal y corre todo.
+
+La simulación es **reproducible**: el mismo escenario con la misma `seed` produce siempre el mismo `trace.json`, byte a byte.
 
 Otras formas de correr las estrategias y el campo real:
 
@@ -249,7 +305,7 @@ En Unity se ven las decisiones (placa «Q: pide carro» y tarjeta con el estado 
 ### Costos y recomendación de flota
 
 ```bash
-python tools/recomendar_flota.py --largo 1000 --ancho 1000 --plazo-dias 1 --salida runs/flota_100ha.json   # ~6 min con 12 procesos
+python tools/recomendar_flota.py --largo 1000 --ancho 1000 --plazo-dias 1 --salida runs/flota_100ha.json   # ~25 min con 11 procesos
 python viz/dashboard_finanzas.py --recomendacion runs/flota_100ha.json --salida runs/flota_100ha.html
 ```
 
@@ -392,6 +448,8 @@ runs/                    salidas de las corridas (no se versionan)
 
 | Documento | Para qué |
 |---|---|
+| [`docs/manual_usuario.md`](docs/manual_usuario.md) | **Para usarlo:** cada herramienta (terminal, visor, dashboards, recomendación de flota, servidor, Unity y bot) con sus comandos, teclas y problemas comunes |
+| [`docs/tutorial_bot_telegram.md`](docs/tutorial_bot_telegram.md) | Paso a paso para crear el bot en Telegram, configurarlo y probar cada comando |
 | [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md) | **Para continuar:** dónde quedó todo, cómo correrlo, forma de trabajo y pendientes en orden (M2–M12, propuestas de la retro, limitaciones) |
 | [`docs/planes/`](docs/planes/) | Planes detallados (terreno, hileras, M1 en Unity, G realista, costos y flota, segunda entrega) y bitácora paso a paso |
 | [`docs/guia_bot_telegram.md`](docs/guia_bot_telegram.md) | Guía para construir el bot de Telegram que controla la simulación: qué ofrece el servidor, estructura, fases, seguridad y pruebas |

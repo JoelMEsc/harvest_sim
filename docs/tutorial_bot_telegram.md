@@ -29,7 +29,7 @@ Simulación Python (harvest_sim)  ◄── única fuente de verdad
 ## Requisitos previos
 
 1. Una cuenta de Telegram (app móvil, escritorio o [Telegram Web](https://web.telegram.org)).
-2. El repositorio `harvest_sim` clonado y su entorno virtual base instalado con Python 3.12 (ver `README.md`, sección *Inicio rápido*).
+2. El repositorio `harvest_sim` clonado y su entorno virtual base instalado con Python 3.12 (ver `README.md`, sección *Cómo probarlo*).
 
 ---
 

@@ -60,7 +60,7 @@ def cargar_config(
     token = (env.get("TELEGRAM_TOKEN") or "").strip()
     if not token:
         raise ValueError(
-            "Falta TELEGRAM_TOKEN. Copia bot/.env.ejemplo a bot/.env y pega el token de @BotFather."
+            "Falta TELEGRAM_TOKEN. Copia bot/.env.example a bot/.env y pega el token de @BotFather."
         )
 
     harvest_url = (env.get("HARVEST_URL") or "http://127.0.0.1:8000").strip().rstrip("/")
