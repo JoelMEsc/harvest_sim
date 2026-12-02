@@ -53,6 +53,8 @@ class RecomendadorFalso:
         return {
             "campo": {**campo, "hectareas": campo["largo_m"] * campo["ancho_m"] / 1e4},
             "plazo_dias": opciones["plazo_dias"],
+            "seeds": 3,
+            "modo_cobro": "hora",
             "recomendada": [2, 2],
             "mayor_ganancia": [2, 2],
             "empate": False,
@@ -64,6 +66,9 @@ class RecomendadorFalso:
                     "costo_cosecha_medio": 20000.0,
                     "horas_medias": 2.0,
                     "dias_medios": 1.0,
+                    "diferencia_contra_mejor": 0.0,
+                    "significativa": False,
+                    "estimacion": {"horas": 1.9},
                 }
             ],
             "fuera_de_plazo": [],
@@ -141,6 +146,11 @@ def test_recomendacion_y_ligas():
                 await asyncio.sleep(0.02)
             assert estado["estado"] == "terminada"
             assert estado["resultado"]["recomendada"] == [2, 2]
+
+            html = await cliente.dashboard_recomendacion(rid)
+            assert html.lower().startswith(b"<!doctype html>") and b"data:image/png;base64" in html, "página autocontenida"
+            with pytest.raises(RecursoNoEncontrado):
+                await cliente.dashboard_recomendacion("r999")
 
             with pytest.raises(RecursoNoEncontrado):
                 await cliente.estado_recomendacion("r999")

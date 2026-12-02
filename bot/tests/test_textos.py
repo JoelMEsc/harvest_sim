@@ -178,7 +178,7 @@ def test_texto_resumen_campo_y_recomendacion():
     assert "$1,912,000 MXN" in txt
     assert "-$300,000 MXN" in txt
     assert "11.4 t/ha" in txt
-    assert "Dashboard económico:" in txt
+    assert "Dashboard en la computadora del servidor:" in txt
 
     en_fila = textos.texto_avance_recomendacion(
         {"id": "r2", "estado": "en_fila", "lugar_en_fila": 2, "campo": {"largo_m": 1000, "ancho_m": 1000}, "plazo_dias": 1}

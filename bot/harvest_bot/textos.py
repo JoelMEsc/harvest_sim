@@ -328,7 +328,7 @@ def texto_resumen_campo(
         lineas.append(f"• Punto de equilibrio: {eq:.1f} t/ha")
 
     if url_dashboard:
-        lineas.append(f"\nDashboard económico: {url_dashboard}")
+        lineas.append(f"\nDashboard en la computadora del servidor: {url_dashboard}\n(abajo va el mismo dashboard como archivo)")
     return "\n".join(lineas)
 
 
@@ -375,7 +375,7 @@ def texto_avance_recomendacion(estado: dict, *, url_dashboard: str | None = None
 
     lineas = [encabezado, cuerpo]
     if url_dashboard and situacion in ("en_fila", "corriendo"):
-        lineas.append(f"Avance en navegador: {url_dashboard}")
+        lineas.append(f"Avance en el navegador de la computadora del servidor: {url_dashboard}")
     return "\n".join(lineas)
 
 
@@ -447,7 +447,7 @@ def texto_resultado_recomendacion(estado: dict, *, url_dashboard: str | None = N
             )
 
     if url_dashboard:
-        lineas.append(f"\nDashboard completo: {url_dashboard}")
+        lineas.append(f"\nDashboard en la computadora del servidor: {url_dashboard}\n(abajo va el mismo dashboard como archivo)")
     return "\n".join(lineas)
 
 

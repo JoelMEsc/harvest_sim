@@ -10,9 +10,10 @@ Toda llamada al servidor pasa por `ClienteHarvest` y todo formato por `textos.py
 from __future__ import annotations
 
 import asyncio
+import io
 from collections.abc import Iterable
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.error import BadRequest
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
@@ -323,13 +324,7 @@ class ManejadoresBot:
             "Te aviso con el resumen en pesos cuando termine."
         )
         try:
-            await self.cliente.simular_campo(
-                largo_m,
-                ancho_m,
-                cosechadoras,
-                carros,
-                seed=seed,
-            )
+            # /api/economia simula el campo si no está en la caché del servidor: no hace falta descargar el trace
             eco = await self.cliente.economia_campo(
                 largo_m,
                 ancho_m,
@@ -351,6 +346,26 @@ class ManejadoresBot:
             modo=modo,
         )
         await _editar_seguro(progreso, textos.texto_resumen_campo(largo_m, ancho_m, eco, url_dashboard=url))
+        await self._adjuntar_dashboard(
+            mensaje,
+            self.cliente.dashboard_simulacion(largo_m, ancho_m, cosechadoras, carros, seed=seed, modo=modo),
+            f"dashboard_campo_{largo_m:g}x{ancho_m:g}m_{cosechadoras}+{carros}.html",
+        )
+
+    async def _adjuntar_dashboard(self, mensaje, descarga, nombre_archivo: str) -> None:
+        """
+        Manda el dashboard como archivo HTML. Las ligas apuntan a la máquina del servidor (127.0.0.1) y no abren desde
+        el celular; la página es autocontenida (gráficas en base64), así que el archivo se abre sin el servidor.
+        """
+        try:
+            html = await descarga
+        except ErrorServidor as exc:
+            await mensaje.reply_text(f"No se pudo adjuntar el dashboard.\n{exc.texto_usuario()}")
+            return
+        await mensaje.reply_document(
+            document=InputFile(io.BytesIO(html), filename=nombre_archivo),
+            caption="Dashboard: ábrelo en el navegador (funciona sin conexión al servidor).",
+        )
 
     # ------------------------------------------------------------------ /recomendar
 
@@ -422,6 +437,11 @@ class ManejadoresBot:
             if nuevo_texto != ultimo_texto:
                 await _editar_seguro(progreso, nuevo_texto)
                 ultimo_texto = nuevo_texto
+
+        if estado.get("estado") == "terminada":
+            await self._adjuntar_dashboard(
+                mensaje, self.cliente.dashboard_recomendacion(rid), f"dashboard_recomendacion_{rid}.html"
+            )
 
     # ------------------------------------------------------------------ registro
 

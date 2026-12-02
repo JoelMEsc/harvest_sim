@@ -108,7 +108,9 @@ class ClienteHarvest:
         params: dict | None = None,
         json_body: dict | None = None,
         timeout: float | None = None,
-    ) -> dict:
+        crudo: bool = False,
+    ) -> dict | bytes:
+        """Hace la petición y devuelve el JSON, o los bytes de la respuesta con `crudo=True` (páginas HTML)."""
         try:
             respuesta = await self._client.request(
                 metodo,
@@ -134,6 +136,11 @@ class ClienteHarvest:
         if respuesta.status_code >= 400:
             mensaje, errores = _extraer_error(respuesta)
             raise ErrorServidor(mensaje, errores, status_code=respuesta.status_code)
+        if crudo:
+            if respuesta.status_code == 202:
+                raise ErrorServidor("El dashboard todavía no está listo; la recomendación sigue corriendo.",
+                                    status_code=202)
+            return respuesta.content
 
         try:
             return respuesta.json()
@@ -253,6 +260,31 @@ class ClienteHarvest:
     async def estado_recomendacion(self, rid: str) -> dict:
         """GET /api/recomendaciones/{id}"""
         return await self._pedir("GET", f"/api/recomendaciones/{rid}")
+
+    # ------------------------------------------------------------------ dashboards (HTML autocontenido)
+
+    async def dashboard_simulacion(
+        self,
+        largo_m: float,
+        ancho_m: float,
+        cosechadoras: int,
+        carros: int,
+        *,
+        seed: int = 0,
+        estrategia: str | None = None,
+        modo: str = "hora",
+    ) -> bytes:
+        """GET /dashboard/simulacion: la página con las gráficas incrustadas (base64), lista para mandarla como archivo."""
+        params: dict = {"largo_m": largo_m, "ancho_m": ancho_m, "cosechadoras": cosechadoras, "carros": carros,
+                        "seed": seed, "modo": modo}
+        if estrategia is not None:
+            params["estrategia"] = estrategia
+        return await self._pedir("GET", "/dashboard/simulacion", params=params, timeout=self.timeout_simulacion,
+                                 crudo=True)
+
+    async def dashboard_recomendacion(self, rid: str) -> bytes:
+        """GET /dashboard/{id}: solo cuando la recomendación terminó (antes el servidor responde 202)."""
+        return await self._pedir("GET", f"/dashboard/{rid}", crudo=True)
 
     # ------------------------------------------------------------------ ligas
 

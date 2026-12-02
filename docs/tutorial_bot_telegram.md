@@ -185,10 +185,10 @@ Deja ambas terminales abiertas mientras pruebas (para detener cualquiera de las 
 | 3 | `/escenarios` | Lista agrupada y botones interactivos (prueba tocar un escenario chico como **Prueba · A** y correrlo) | < 1 s |
 | 4 | `/correr escenario_a base 0` | Ejecución directa por comando y formato de resumen + liga al trace | < 1 s |
 | 5 | `/correr escenario_g_real anticipada_plus 3` | Corrida del campo real de El Pueblito con aviso previo mientras calcula | ~40 s |
-| 6 | `/campo 300 200 1 1` | Validación de límites, simulación de campo rectangular, costos en MXN y liga al dashboard | pocos segundos |
-| 7 | `/recomendar 300 200 1` | Recomendación en segundo plano que edita un mismo mensaje con el avance | ~15–60 s |
+| 6 | `/campo 300 200 1 1` | Validación de límites, simulación de campo rectangular, costos en MXN y el dashboard como archivo HTML adjunto | pocos segundos |
+| 7 | `/recomendar 300 200 1` | Recomendación en segundo plano que edita un mismo mensaje con el avance y adjunta el dashboard al terminar | ~15–60 s |
 
-> Para probar escenarios grandes (por ejemplo `/campo 1000 1000 2 2` o `/recomendar 1000 1000 1`), considera que 100 ha tardan ~3 min en simularse y ~6 min en recomendar flota.
+> Para probar escenarios grandes (por ejemplo `/campo 1000 1000 2 2` o `/recomendar 1000 1000 1`), considera que 100 ha tardan ~3 min en simularse y ~25 min en recomendar flota (medido el 2 dic, después de #64).
 
 ### Probar la suite automatizada (sin Telegram ni red)
 

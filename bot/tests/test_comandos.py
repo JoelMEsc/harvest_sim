@@ -20,6 +20,7 @@ class MensajeFalso:
         self.reply_markup = reply_markup
         self.respuestas: list[MensajeFalso] = []
         self.ediciones: list[tuple[str, object]] = []
+        self.documentos: list[tuple[str, bytes, str]] = []
 
     async def reply_text(self, texto: str, reply_markup=None):
         nuevo = MensajeFalso(texto, reply_markup)
@@ -30,6 +31,10 @@ class MensajeFalso:
         self.texto = texto
         self.reply_markup = reply_markup
         self.ediciones.append((texto, reply_markup))
+        return self
+
+    async def reply_document(self, document, caption=None):
+        self.documentos.append((document.filename, document.input_file_content, caption))
         return self
 
 
@@ -66,6 +71,8 @@ class ClienteFalso:
         self.base_url = "http://127.0.0.1:8000"
         self.falla_salud = False
         self.simulaciones_pedidas = 0
+        self.traces_descargados = 0
+        self.dashboards_pedidos: list[str] = []
         self.estados_rec: list[dict | Exception] = []
         self._indice_rec = 0
 
@@ -123,10 +130,11 @@ class ClienteFalso:
         }
 
     async def simular_campo(self, largo_m, ancho_m, cosechadoras, carros, *, seed=0, estrategia=None):
-        self.simulaciones_pedidas += 1
+        self.traces_descargados += 1
         return {"metricas": {}}
 
     async def economia_campo(self, largo_m, ancho_m, cosechadoras, carros, *, seed=0, estrategia=None, modo="hora"):
+        self.simulaciones_pedidas += 1
         return {
             "modo_cobro": modo,
             "flota": {"cosechadoras": cosechadoras, "carros": carros},
@@ -168,6 +176,14 @@ class ClienteFalso:
         if isinstance(item, Exception):
             raise item
         return item
+
+    async def dashboard_simulacion(self, largo_m, ancho_m, cosechadoras, carros, **_kwargs):
+        self.dashboards_pedidos.append("simulacion")
+        return b"<!DOCTYPE html><img src='data:image/png;base64,AAA'>"
+
+    async def dashboard_recomendacion(self, rid: str):
+        self.dashboards_pedidos.append(rid)
+        return b"<!DOCTYPE html>recomendacion"
 
     def url_trace(self, nombre, estrategia=None, seed=None):
         return f"{self.base_url}/api/escenarios/{nombre}/trace"
@@ -280,8 +296,13 @@ def test_campo_valida_limites_antes_de_simular_y_devuelve_pesos():
         upd, msg, _ = _update()
         await bot.campo(upd, _ctx("1000", "1000", "2", "2"))
         assert cliente.simulaciones_pedidas == 1
+        assert cliente.traces_descargados == 0, "el resumen sale de /api/economia; no descarga el trace"
         assert "$1,920,000 MXN" in msg.respuestas[0].texto
         assert "/dashboard/simulacion?" in msg.respuestas[0].texto
+        assert len(msg.documentos) == 1, "el dashboard va adjunto (la liga a 127.0.0.1 no abre desde el celular)"
+        nombre, contenido, _ = msg.documentos[0]
+        assert nombre == "dashboard_campo_1000x1000m_2+2.html"
+        assert contenido.startswith(b"<!DOCTYPE html>")
 
     asyncio.run(ejecutar())
 
@@ -322,6 +343,7 @@ def test_recomendar_edita_un_solo_mensaje_y_maneja_404():
         assert "1 de 4 corridas" in progreso.ediciones[0][0]
         assert "Flota recomendada: 2+2" in progreso.texto
         assert "http://127.0.0.1:8000/dashboard/r1" in progreso.texto
+        assert [d[0] for d in msg.documentos] == ["dashboard_recomendacion_r1.html"], "adjunta el dashboard al terminar"
 
         # Caso 404 (reinicio del servidor)
         cliente._indice_rec = 0
@@ -330,5 +352,6 @@ def test_recomendar_edita_un_solo_mensaje_y_maneja_404():
         await bot.recomendar(upd2, _ctx("1000", "1000", "1"))
         assert "probablemente se reinició" in msg2.respuestas[0].texto
         assert "404" not in msg2.respuestas[0].texto
+        assert msg2.documentos == [], "sin resultado no hay dashboard"
 
     asyncio.run(ejecutar())

@@ -59,8 +59,8 @@ python -m harvest_bot
 | `/ayuda` | Muestra todos los comandos con ejemplos | `/ayuda` |
 | `/escenarios` | Lista escenarios y estrategias agrupados, con botones para correrlos | `/escenarios` |
 | `/correr <escenario> [estrategia] [seed]` | Ejecuta un escenario y devuelve el resumen de métricas y liga al trace | `/correr escenario_g_real anticipada_plus 3` |
-| `/campo <largo_m> <ancho_m> <cosechadoras> <carros> [seed] [modo]` | Valida límites, simula el campo, reporta costos en MXN y liga al dashboard | `/campo 1000 1000 2 2` |
-| `/recomendar <largo_m> <ancho_m> [plazo_dias]` | Lanza recomendación de flota en segundo plano, edita un único mensaje con el avance y avisa al terminar | `/recomendar 1000 1000 1` |
+| `/campo <largo_m> <ancho_m> <cosechadoras> <carros> [seed] [modo]` | Valida límites, simula el campo, reporta costos en MXN y adjunta el dashboard (HTML que abre sin el servidor) | `/campo 1000 1000 2 2` |
+| `/recomendar <largo_m> <ancho_m> [plazo_dias]` | Lanza recomendación de flota en segundo plano, edita un único mensaje con el avance y, al terminar, adjunta el dashboard | `/recomendar 1000 1000 1` |
 
 ## Pruebas (sin red y sin Telegram)
 
