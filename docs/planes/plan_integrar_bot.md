@@ -1,6 +1,6 @@
 # Plan: integrar el bot de Telegram (`branch-ilan`) a `development`
 
-> Estado: propuesto (2 dic 2026). Rama de origen: `origin/branch-ilan`, commit `7e97bfc` («Agregado bot deterministico de Telegram para comandos»). Guía que implementa: `docs/guia_bot_telegram.md`, fase 1.
+> Estado: **hecho** (2 dic 2026): las correcciones 2.1–2.6 están aplicadas; falta la prueba manual con un bot real (§3, paso 3). Propuesto el mismo día. Rama de origen: `origin/branch-ilan`, commit `7e97bfc` («Agregado bot deterministico de Telegram para comandos»). Guía que implementa: `docs/guia_bot_telegram.md`, fase 1.
 
 ## 1. Qué trae la rama
 

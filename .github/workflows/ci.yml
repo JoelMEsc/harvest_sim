@@ -38,3 +38,28 @@ jobs:
           MPLBACKEND: Agg
         run: |
           pytest -q
+
+  bot-test:
+    name: Pruebas del bot de Telegram (Python 3.12)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar dependencias del bot y servidor para pruebas
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r bot/requirements.txt
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Ejecutar pruebas del bot (sin red ni Telegram)
+        run: |
+          PYTHONPATH=bot:src pytest -q bot/tests

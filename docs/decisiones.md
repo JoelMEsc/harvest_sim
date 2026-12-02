@@ -743,3 +743,43 @@ Formato por entrada:
 - **Lo que no se cambió, y por qué:**
   - **La calibración de la estimación** (0.76, 0.04 y 0.39) ahora se queda corta hasta 34 % en 200 ha. Con varias cosechadoras es optimista: no deja fuera flotas que alcanzan, solo gasta candidatas. Con una sola puede ser pesimista hasta 7 %. Recalibrarla cambia código y qué candidatas se simulan; queda como seguimiento en `docs/estado_y_pendientes.md` §4.1.
   - **El tiempo de cálculo** subió unas tres veces (200 ha: ~85 min). Queda como seguimiento; primero hay que medir qué parte de #64 lo explica.
+
+## 2026-12-02 — Bot de Telegram (Fase 1): `python-telegram-bot` sobre la REST API existente
+- **Estado:** DECIDIDO e implementado en `bot/` (`docs/guia_bot_telegram.md`, Fase 1).
+- **Quién:** Ilan Narváez.
+- **Decisión:**
+  1. **Construir la Fase 1 únicamente sobre la REST API existente**, sin implementar WebSockets ni modificar el servidor ni la simulación. Los objetivos principales (iniciar simulaciones, obtener métricas, costos en MXN, recomendar flotas con avance y compartir el dashboard) quedan cubiertos por completo con las rutas REST actuales; los WebSockets (`docs/planes/plan_tiempo_real.md`, M4) quedan reservados para control interactivo en vivo y Unity en tiempo real.
+  2. **Librería:** `python-telegram-bot==21.10` con `httpx==0.28.1` y `python-dotenv==1.0.1`, en `bot/requirements.txt` separado del simulador y con un job independiente en `.github/workflows/ci.yml`.
+  3. **Comandos y prioridad:** `/estado`, `/ayuda` (y `/start`) como base de verificación, seguidos de `/escenarios` (con botones inline para inspeccionar y correr), `/correr`, `/campo` (validando límites antes de simular) y `/recomendar` (editando un único mensaje con el avance cada 3 s solo cuando el texto cambia).
+  4. **Formato en texto plano:** los mensajes se envían sin `parse_mode` Markdown para evitar errores de escape con identificadores con guiones bajos (`escenario_g_real`, `anticipada_plus`) y URLs con parámetros; las unidades se formatean para el usuario (`$MXN` con comas, horas a 1 decimal, hectáreas y toneladas).
+  5. **Seguridad:** `CHATS_PERMITIDOS` es obligatorio al arrancar (`bot/harvest_bot/principal.py` rechaza iniciar sin al menos un `chat_id`) y se opera por *long polling*, manteniendo el servidor solo en `127.0.0.1`.
+- **Alternativas consideradas:**
+  - implementar primero WebSockets (`plan_tiempo_real.md`) antes del bot;
+  - usar `aiogram` en lugar de `python-telegram-bot`;
+  - formatear respuestas con `MarkdownV2`;
+  - permitir acceso abierto si `CHATS_PERMITIDOS` está vacío.
+- **Por qué se descartaron:**
+  - Telegram limita las ediciones de mensaje a una cada pocos segundos y no aprovecha el streaming tick a tick de WebSockets; el costo de refactorizar `simulacion.py` y coordinar eventos de nivel 1 no es necesario para lanzar corridas y ver resultados.
+  - `python-telegram-bot` tiene API asíncrona madura, `concurrent_updates(True)` integrado y pruebas limpias sin red.
+  - `MarkdownV2` rompe fácilmente ante guiones bajos, puntos y URLs; el texto plano estructurado es más confiable.
+  - Sin lista blanca de chats, cualquiera podría lanzar recomendaciones de hasta 30 min y saturar la máquina.
+
+
+## 2026-12-02 — Bot de Telegram: integración a `development` con seis correcciones
+- **Estado:** HECHO (plan `docs/planes/plan_integrar_bot.md`).
+- **Decisión:**
+  1. Se integra `branch-ilan` con un merge que conserva sus commits. El conflicto en este archivo se resolvió dejando las dos entradas del 2 de diciembre.
+  2. Las dependencias del bot viven solo en `bot/requirements.txt`. Se quitan `python-telegram-bot` de `pyproject.toml`, `dotenv==0.9.9` de `requirements.txt` y `uv.lock`, porque el proyecto se instala con pip.
+  3. El dashboard se manda como **archivo HTML adjunto**: en `/campo` siempre y en `/recomendar` al terminar.
+  4. `/campo` llama solo a `/api/economia`.
+- **Alternativas:**
+  - para el punto 2, dejar la dependencia en `pyproject.toml`;
+  - para el punto 3, una variable `HARVEST_URL_PUBLICA` para ligas públicas.
+- **Por qué:**
+  - **Punto 2:** con la dependencia en `pyproject.toml`, cualquier `pip install -e .` (el CI de la simulación, quien solo simula) instalaría el bot.
+  - **Punto 3:**
+    - las ligas apuntan a `127.0.0.1`, que no existe desde el celular;
+    - exponer el servidor para que abran no es seguro;
+    - la página es autocontenida (gráficas en base64, ~50 KB) y abre sin conexión.
+  - **La liga se queda:** en la computadora del servidor sí funciona, y el texto lo aclara.
+  - **Punto 4:** `/api/economia` ya simula el campo si no está en la caché, así que descargar el trace completo para tirarlo no aporta nada.
