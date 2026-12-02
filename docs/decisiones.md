@@ -764,3 +764,22 @@ Formato por entrada:
   - `MarkdownV2` rompe fácilmente ante guiones bajos, puntos y URLs; el texto plano estructurado es más confiable.
   - Sin lista blanca de chats, cualquiera podría lanzar recomendaciones de hasta 30 min y saturar la máquina.
 
+
+## 2026-12-02 — Bot de Telegram: integración a `development` con seis correcciones
+- **Estado:** HECHO (plan `docs/planes/plan_integrar_bot.md`).
+- **Decisión:**
+  1. Se integra `branch-ilan` con un merge que conserva sus commits. El conflicto en este archivo se resolvió dejando las dos entradas del 2 de diciembre.
+  2. Las dependencias del bot viven solo en `bot/requirements.txt`. Se quitan `python-telegram-bot` de `pyproject.toml`, `dotenv==0.9.9` de `requirements.txt` y `uv.lock`, porque el proyecto se instala con pip.
+  3. El dashboard se manda como **archivo HTML adjunto**: en `/campo` siempre y en `/recomendar` al terminar.
+  4. `/campo` llama solo a `/api/economia`.
+- **Alternativas:**
+  - para el punto 2, dejar la dependencia en `pyproject.toml`;
+  - para el punto 3, una variable `HARVEST_URL_PUBLICA` para ligas públicas.
+- **Por qué:**
+  - **Punto 2:** con la dependencia en `pyproject.toml`, cualquier `pip install -e .` (el CI de la simulación, quien solo simula) instalaría el bot.
+  - **Punto 3:**
+    - las ligas apuntan a `127.0.0.1`, que no existe desde el celular;
+    - exponer el servidor para que abran no es seguro;
+    - la página es autocontenida (gráficas en base64, ~50 KB) y abre sin conexión.
+  - **La liga se queda:** en la computadora del servidor sí funciona, y el texto lo aclara.
+  - **Punto 4:** `/api/economia` ya simula el campo si no está en la caché, así que descargar el trace completo para tirarlo no aporta nada.
