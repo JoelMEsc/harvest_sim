@@ -88,10 +88,10 @@ Falta:
 
 1. **Pasar `development` a `main` (K5)** para la entrega final, con el README y `docs/autoevaluacion.md` al día. Se confirma con Joel antes de hacerlo.
 2. **M1 con incertidumbre en G por celdas** (opcional). Las tablas se buscan por el nombre del escenario, y `politica.qtabla` es una sola ruta para los dos algoritmos; haría falta algo como `politica.qtabla_escenario`.
-3. **Regenerar los resultados de RF:** `docs/resultados_finanzas.md` se calculó antes de #64 (Oswaldo: obstáculos, vueltas en K, descarga en marcha a tasa real e incertidumbre en G real). Con ese cambio, G real pasó de 2.84 h a 2.58 h y el campo de 6 ha con 2+2 de 0.64 h a 0.56 h, así que las horas y las ganancias de la tabla ya no corresponden al código actual. Hay que volver a correr `tools/recomendar_flota.py` para los mismos casos (~1.5 h de cálculo) y revisar si cambia alguna recomendación.
+3. ~~Regenerar los resultados de RF~~ **Hecho (2 dic):** `docs/resultados_finanzas.md` ya usa el código de después de #64. Cambiaron las dos recomendaciones con plazo: 100 ha en 1 día pasa de 2+2 a 3+3 (2+2 tarda 10.09 h y ya no cabe en la jornada) y 200 ha en 2 días de 4+3 a 3+2 (4+3 empatada). Las de sin plazo siguen en 1+1.
 4. **Seguimientos de RF** (opcionales; detalle en `docs/resultados_finanzas.md` §Limitaciones):
-    - la estimación rápida se queda corta 14–21 % en 200 ha: recalibrar la eficiencia del carro o la interferencia con campos grandes;
-    - 200 ha tarda 26–30 min por recomendación: perfilar otra vez (A* con rumbo, BFS repetidos) o adelantar M12 (Rust);
+    - la estimación rápida se queda corta 14–34 % en 200 ha y hasta 19 % con varias cosechadoras en 50–100 ha (su calibración es de antes de #64): recalibrar la eficiencia del carro o la interferencia;
+    - desde #64, 200 ha tarda ~85 min por recomendación y 100 ha ~25 min (antes 26–30 y 5–7): medir dónde se fue el tiempo, y después perfilar otra vez (A* con rumbo, BFS repetidos) o adelantar M12 (Rust);
     - revisar el rendimiento de la ficha del cultivo (4.5 t/ha) contra el SIAP de la región; la prensa de Jalisco reporta 7–13 t/ha;
     - pérdidas que crecen con el retraso (la curva de Ohio State) y una renta mínima por día, si Joel lo pide; el plazo de cosecha ya está.
 
