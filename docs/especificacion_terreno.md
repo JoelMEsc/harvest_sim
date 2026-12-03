@@ -36,9 +36,12 @@ Son las de `docs/cultivo/prompt_claude_code_cultivo.md` (Oswaldo). El nombre del
 | `surco`, `guia` | Línea | Guía del rumbo de los surcos del lote donde cae su punto medio |
 | `bodega` | Punto | **Nuevo:** dónde se descarga el grano |
 | `base` | Punto | **Nuevo:** dónde se estaciona una máquina (uno por punto) |
+| `estacion`, `patio` | Polígono | **Estación de trabajo:** sus celdas son patio transitable y ahí van la bodega y las bases. También cuenta un polígono dentro de una carpeta que se llame así (como «Estacion de trabajo» en `campo_medio_circulo.kml`) |
 | otro nombre | | Polígono → obstáculo; línea → camino |
 
 Si el KML no trae `bodega` ni `base`, el convertidor los pone en un **patio** junto al camino más cercano a la entrada del lote más grande (§4.5).
+
+Si trae una estación de trabajo, la bodega va en la celda de la estación que toca el camino y queda más cerca del campo, y las bases en las celdas de la estación que tocan el camino, de la más cercana a la bodega a la más lejana. Las demás celdas de la estación quedan como patio transitable (§4.5).
 
 ## 4. Conversión del KML al mapa
 
