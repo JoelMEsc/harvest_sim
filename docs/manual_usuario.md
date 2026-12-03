@@ -5,7 +5,7 @@
 > - Cómo está hecho por dentro: [`especificacion_primera_entrega.md`](especificacion_primera_entrega.md), [`especificacion_segunda_entrega.md`](especificacion_segunda_entrega.md) y [`especificacion_terreno.md`](especificacion_terreno.md).
 > - Para seguir desarrollando: [`estado_y_pendientes.md`](estado_y_pendientes.md).
 >
-> Verificado el 2 de diciembre de 2026 con `development` de harvest_sim y `dev` de harvest-simu-visualization.
+> Verificado el 2 de diciembre de 2026 con `development` de harvest_sim y `dev` de harvest-simu-visualization. Actualizado el 3 de diciembre para la presentación final: los dos repositorios están en `main` (etiqueta `v1.0-final`).
 
 ## 1. Qué hace
 
@@ -60,6 +60,7 @@ Están en `config/`. Los títulos son los que muestran Unity y el bot (`config/c
 |---|---|---|
 | `escenario_g_real.json` | **El Pueblito · máquinas reales** (el recomendado: campo real de 25.5 ha, máquinas John Deere y Kinze, reloj en horas, grano en toneladas) | ~40 s |
 | `escenario_g_real_incertidumbre.json` | El Pueblito · máquinas reales con imprevistos | ~30 s |
+| `escenario_medio_circulo.json` | Campo de pivote (medio círculo) · máquinas reales (14.5 ha en dos lotes, con la configuración final: hileras, velocidad por suelo y descarga en marcha) | ~8 s |
 | `escenario_g.json` | El Pueblito · cuadrícula simple | ~6 s |
 | `escenario_g_hileras.json` | El Pueblito · con hileras y vueltas | ~5 s |
 | `escenario_g_en_marcha.json` | El Pueblito · hileras y descarga en marcha | ~5 s |
@@ -178,7 +179,7 @@ El servidor guarda las recomendaciones en memoria: si se reinicia, se pierden.
 
 ## 7. Unity (3D)
 
-Proyecto aparte: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) (Unity **6000.3.7f1**, URP). Usa la rama `dev`, que trae lo más nuevo: cámaras, modo noche, minimapa, rocas escaneadas y filtros de visualización.
+Proyecto aparte: [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) (Unity **6000.3.7f1**, URP). Usa la rama `main`, que trae todo: cámaras, modo noche, minimapa, rocas escaneadas y filtros de visualización.
 
 ### 7.1 Abrir y reproducir
 

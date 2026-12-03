@@ -1,6 +1,6 @@
 # Estado del proyecto y pendientes para continuar
 
-1 de diciembre de 2026. Este documento basta para retomar el trabajo **solo con lo que está en los repositorios**: nada de lo necesario vive fuera de git.
+1 de diciembre de 2026, actualizado el 3 de diciembre (presentación final). Este documento basta para retomar el trabajo **solo con lo que está en los repositorios**: nada de lo necesario vive fuera de git.
 
 ## 1. Dónde quedó todo
 
@@ -12,14 +12,15 @@
 | Hileras reales y rutas de la industria (H0–H8 y H6: cabecera, pasadas, Dubins, A* con rumbo, trace 2.4, descarga en marcha) | Hecho | `docs/planes/plan_hileras_y_rutas.md`, `docs/resultados_hileras.md`, `docs/especificacion_terreno.md` §14 |
 | Temas del curso: dónde se usa cada uno y con qué resultado | Hecho | `docs/temas_del_curso.md` |
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
-| Entrega: `development` → `main` (K5) | **Pendiente** (se confirma con Joel) | `docs/plan_terreno.md` |
+| Entrega: `development` → `main` (K5) | Hecho (3 dic): `main` tiene todo, con la etiqueta `v1.0-final` en los dos repositorios | `docs/plan_terreno.md` |
+| Segundo campo real: pivote en medio círculo (`escenario_medio_circulo`) | Hecho (3 dic): KML a mapa con estación de trabajo, configuración final y trace 2.5 en Unity | `README.md` §Resultados, `docs/especificacion_terreno.md` §3 |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
 | Recomendación de flota por ganancia neta (RF) | Hecho (F1–F9, harvest_sim #53–#61 y el PR de F9; Unity #15): campo generado, rutas más rápidas y atascos corregidos, precios con fuente, cuentas en pesos, recomendación con plazo, servidor, dashboard y panel «Campo nuevo» | `docs/resultados_finanzas.md`, `docs/planes/plan_finanzas_flota.md`, `docs/especificacion_terreno.md` §16 |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
 
 **Repositorios (ramas al cierre):**
-- **`JoelMEsc/harvest_sim`:** `development` tiene todo (último merge: el PR del selector de escenarios, 1 de diciembre). `main` todavía está en la segunda entrega (#19), así que hay que pasar `development` a `main` para la entrega final (K5).
-- **`GioMax102/harvest-simu-visualization`:** `dev` tiene todo (último merge: #19, selector de escenarios claro). Unity 6000.3.7f1.
+- **`JoelMEsc/harvest_sim`:** `main` tiene todo (presentación final, etiqueta `v1.0-final`, 3 de diciembre).
+- **`GioMax102/harvest-simu-visualization`:** `main` tiene todo (etiqueta `v1.0-final`). Unity 6000.3.7f1.
 
 **Números de referencia (G, El Pueblito, seed 0; G no tiene incertidumbre, así que las 20 seeds dan lo mismo):**
 
@@ -50,7 +51,7 @@ El trace también trae `tiempo_ocioso_cosechadora`, que es el promedio por cosec
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .     # incluye shapely, pyproj y rasterio (mapa y relieve)
-pytest                                                   # 1032 pruebas
+pytest                                                   # 1053 pruebas (5 fallan solo en Windows)
 bash scripts/correr_todos.sh                             # A–G, gráficas, experimentos y dashboard (~3 min con 24 núcleos)
 ```
 
@@ -61,7 +62,7 @@ bash scripts/correr_todos.sh                             # A–G, gráficas, exp
 | Verificar reglas en G (4 estrategias × 20 seeds) | `python tools/verificar_terreno.py [--movimiento hileras] [--descarga-en-marcha]` |
 | Cualquier experimento | `python tools/correr_experimento.py config/experimentos/<nombre>.json --procesos 16` (lista y propósito en el README) |
 | Reentrenar M1 (~21 min por algoritmo en G) | `python tools/entrenar_despacho.py config/<escenario>.json --algoritmo {qlearning,sarsa} --episodios 60 --epsilon 0.2`; las tablas quedan en `config/aprendizaje/` y se versionan |
-| Regenerar el mapa desde el KML y el DEM (sin red) | `python tools/kml_a_mapa.py --figura` |
+| Regenerar el mapa desde el KML y el DEM (sin red) | `python tools/kml_a_mapa.py --figura docs/figuras/terreno/el_pueblito_mapa.png`; el medio círculo, con `config/mapas/campo_medio_circulo.convertidor.json` como primer argumento |
 | Traces para Unity | `python tools/exportar_traces_unity.py ../harvest-simu-visualization/Assets/Data/Traces/<carpeta> --escenarios ... --estrategias ... --seed 0`; se documentan en `Assets/Data/Traces/README.md` |
 | Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 108/108. Con `-testPlatform PlayMode`: 14/14, más una de punta a punta que corre solo con el servidor encendido |
 | Capturas de Unity | `Unity -batchmode -projectPath ... -executeMethod HarvestSim.Editor.HarvestCapture.CaptureFromCommandLine -captureDir <carpeta> -captureTrace <Assets/...json> -captureTick N [-captureFraction 0.5] [-captureHud] -quit` |
@@ -70,7 +71,9 @@ bash scripts/correr_todos.sh                             # A–G, gráficas, exp
 - `escenario_g` (celdas);
 - `escenario_g_hileras` (hileras; tiene tablas de M1);
 - `escenario_g_en_marcha` (hileras + descarga en marcha; tiene tablas de M1);
-- `escenario_g_incertidumbre` (celdas, con rendimiento variable y retrasos de mensajes).
+- `escenario_g_incertidumbre` (celdas, con rendimiento variable y retrasos de mensajes);
+- `escenario_g_real` y `escenario_g_real_incertidumbre` (máquinas reales, trace 2.5);
+- `escenario_medio_circulo` (campo de pivote en medio círculo, con la configuración final: máquinas reales, hileras, velocidad por suelo y descarga en marcha).
 
 **Regresión de G:** `tests/test_regresion_g.py`. Si un cambio a G es a propósito, se regenera con `python tools/generar_regresion_g.py` y se regeneran los traces de G de Unity.
 
@@ -86,7 +89,7 @@ K1–K4 están hechas (30 de noviembre; detalle en `docs/plan_terreno.md` §«Ci
 
 Falta:
 
-1. **Pasar `development` a `main` (K5)** para la entrega final, con el README y `docs/autoevaluacion.md` al día. Se confirma con Joel antes de hacerlo.
+1. ~~Pasar `development` a `main` (K5)~~ **Hecho (3 dic):** presentación final en `main`, etiqueta `v1.0-final`.
 2. **M1 con incertidumbre en G por celdas** (opcional). Las tablas se buscan por el nombre del escenario, y `politica.qtabla` es una sola ruta para los dos algoritmos; haría falta algo como `politica.qtabla_escenario`.
 3. ~~Regenerar los resultados de RF~~ **Hecho (2 dic):** `docs/resultados_finanzas.md` ya usa el código de después de #64. Cambiaron las dos recomendaciones con plazo: 100 ha en 1 día pasa de 2+2 a 3+3 (2+2 tarda 10.09 h y ya no cabe en la jornada) y 200 ha en 2 días de 4+3 a 3+2 (4+3 empatada). Las de sin plazo siguen en 1+1.
 4. **Seguimientos de RF** (opcionales; detalle en `docs/resultados_finanzas.md` §Limitaciones):
