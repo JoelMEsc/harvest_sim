@@ -205,3 +205,39 @@ def test_un_obstaculo_parte_las_pasadas_en_zonas():
     obstaculo = [(20.0, 40.0), (40.0, 40.0), (40.0, 60.0), (20.0, 60.0)]
     p = generar_pasadas(lote, 0.0, obs_poligonos=[obstaculo])
     assert len({x.zona for x in p}) > 1
+
+
+# ---------------------------------------------------------------- estación de trabajo (campo de medio círculo)
+
+def test_estacion_de_trabajo_se_reconoce_por_nombre_o_por_carpeta():
+    assert K.clasificar("Patio de máquinas", K.POLIGONO) == K.PATIO
+    assert K.clasificar("Estación de trabajo", K.POLIGONO) == K.PATIO
+    assert K.clasificar("Ubicacion de estacio de trabajo", K.POLIGONO, carpeta="Estacion de trabajo") == K.PATIO
+    assert K.clasificar("Ubicacion de estacio de trabajo", K.POLIGONO) == K.OBSTACULO  # sin carpeta, como antes
+    assert K.clasificar("Estación", K.LINEA) == K.CAMINO  # solo un polígono es patio
+
+
+@pytest.fixture(scope="module")
+def medio_circulo():
+    return construir_desde_config(MAPAS / "campo_medio_circulo.convertidor.json")
+
+
+def test_medio_circulo_json_del_repo_esta_al_dia(medio_circulo):
+    mapa, _, salida = medio_circulo
+    generado = json.loads(json.dumps(mapa))
+    guardado = json.loads(salida.read_text(encoding="utf-8"))
+    generado["fuente"].pop("sha256"), guardado["fuente"].pop("sha256")  # el fin de línea del KML cambia el hash
+    assert guardado == generado
+
+
+def test_medio_circulo_bodega_y_bases_en_la_estacion(medio_circulo):
+    mapa, reporte, _ = medio_circulo
+    assert any("estación de trabajo" in linea for linea in reporte)
+    assert mapa["obstaculos"] and len(mapa["obstaculos"]) < 5  # la estación ya no es obstáculo; queda el pivote
+    caminos = {tuple(c) for c in mapa["caminos"]}
+    campo = {tuple(c) for celdas in mapa["lotes"].values() for c in celdas}
+    patio = [tuple(mapa["bodega"])] + [tuple(b) for b in mapa["bases"]]
+    assert len(set(patio)) == 1 + mapa["parametros"]["n_bases"]
+    assert all(c in caminos and c not in campo for c in patio)
+    x, y = mapa["bodega"]
+    assert any(v in caminos and v not in patio for v in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))

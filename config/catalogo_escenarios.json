@@ -19,6 +19,12 @@
       "grupo": "principal", "orden": 2,
       "duracion_aprox_s": 30, "estrategia_sugerida": "anticipada_plus"
     },
+    "escenario_medio_circulo": {
+      "titulo": "Campo de pivote (medio círculo) · máquinas reales",
+      "descripcion": "Un campo de pivote en forma de medio círculo (14.5 ha en dos lotes, partidos por un camino central), con la estación de trabajo al norte. Usa la configuración final: máquinas reales (John Deere S7 700 y Kinze 1121), hileras con vueltas de cabecera, velocidad según el suelo y descarga en marcha.",
+      "grupo": "principal", "orden": 3,
+      "duracion_aprox_s": 8, "estrategia_sugerida": "anticipada_plus"
+    },
     "escenario_g": {
       "titulo": "El Pueblito · cuadrícula simple",
       "descripcion": "El Pueblito en una cuadrícula de 12 m, con máquinas que se mueven celda por celda, sin hileras ni tiempo real. Es la base de las comparaciones del terreno real.",

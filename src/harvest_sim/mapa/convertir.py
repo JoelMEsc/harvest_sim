@@ -7,7 +7,8 @@ Especificación: docs/especificacion_terreno.md §4 y §5. Pasos:
 3. Suelda los caminos trazados en segmentos (tolerancia), con reporte, y exige una sola red.
 4. Gira la cuadrícula con el rumbo común (x a lo largo de los surcos: una fila es una pasada) y clasifica
    cada celda: obstáculo > camino > campo (>= fracción de un lote) > fuera de campo.
-5. Pone la bodega y las bases en un patio junto al camino (no sobre él).
+5. Pone la bodega y las bases en un patio junto al camino (no sobre él). Si el KML trae una estación de trabajo
+   (polígono `estacion…` o `patio…`), sus celdas son el patio y ahí van la bodega y las bases.
 6. Valida: área cosechable dentro del ±5 % de los lotes, todo el campo alcanzable desde la bodega y cada
    lote tocando un camino.
 
@@ -138,8 +139,49 @@ def soldar_caminos(caminos: dict[str, LineString], lotes: dict[str, Polygon], to
     return conectores, soldaduras, componentes
 
 
-def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dict, list[str]]:
-    """Convierte el KML en el mapa (§5). Devuelve (mapa, reporte). Lanza ErrorMapa si no cumple §4."""
+def _patio_en_estacion(estacion: set, caminos_c: set, lote_de: dict, puntos: dict, celda_de, vecinos4,
+                       n_bases: int) -> tuple[tuple[int, int], list[tuple[int, int]]]:
+    """Bodega y bases dentro de la estación de trabajo (polígono `estacion…` o `patio…` del KML).
+
+    - Bodega: la celda de la estación del punto 'bodega' del KML o, si no hay, la celda de la estación que toca
+      el camino y queda más cerca del campo.
+    - Bases: primero las celdas de la estación que tocan el camino (como en el patio de El Pueblito: una máquina
+      estacionada no tapa la entrada a otra base), de la más cercana a la bodega a la más lejana; si no alcanzan,
+      las demás celdas de la estación, también por cercanía. Con puntos 'base', la celda libre más cercana.
+    - Las celdas de la estación que sobran quedan como patio transitable."""
+    def manhattan(a, b):
+        return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+    entradas = sorted(c for c in estacion if any(v in caminos_c for v in vecinos4(c)))
+    if not entradas:
+        raise ErrorMapa("la estación de trabajo no toca ningún camino: acércala a un camino en el KML")
+    if puntos[K.BODEGA]:
+        punto = celda_de(*puntos[K.BODEGA][0])
+        bodega = min(estacion, key=lambda c: (manhattan(c, punto), c))
+    else:
+        campo = list(lote_de)
+        bodega = min(entradas, key=lambda c: (min(manhattan(c, d) for d in campo), c))
+    candidatos = sorted((c for c in estacion if c != bodega),
+                        key=lambda c: (c not in entradas, manhattan(c, bodega), c))
+    if puntos[K.BASE]:
+        bases = []
+        for e, n in puntos[K.BASE]:
+            punto = celda_de(e, n)
+            libres = [d for d in candidatos if d not in bases]
+            if not libres:
+                break
+            bases.append(min(libres, key=lambda d: (manhattan(d, punto), d)))
+    else:
+        bases = candidatos[:n_bases]
+        if len(bases) < n_bases:
+            raise ErrorMapa(f"solo caben {len(bases)} bases en la estación de trabajo; se pidieron {n_bases}")
+    return bodega, bases
+
+
+def convertir(ruta_kml: str | Path, parametros: dict | None = None,
+              atribucion: str | None = None) -> tuple[dict, list[str]]:
+    """Convierte el KML en el mapa (§5). Devuelve (mapa, reporte). Lanza ErrorMapa si no cumple §4.
+    `atribucion` es el texto de `geo.atribucion` (por defecto, el del trazo de El Pueblito)."""
     p = {**PARAMETROS_POR_DEFECTO, **(parametros or {})}
     s = float(p["tamano_celda_m"])
     reporte: list[str] = []
@@ -167,6 +209,7 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
             caminos_utm[nombre] = Polygon(proyectar(e.coordenadas)).exterior
     puntos = {t: [utm.transform(*e.coordenadas[0]) for e in elementos if e.tipo == t and e.geometria == K.PUNTO]
               for t in (K.BODEGA, K.BASE)}
+    patios_utm = [proyectar(e.coordenadas) for e in elementos if e.tipo == K.PATIO and len(e.coordenadas) >= 3]
 
     # --- 2. Rumbo de cada lote (algoritmo de PasadasCultivo.cs) y rumbo común -------------------
     pasadas_p = {"ancho": s / 2, "cabecera": 8.0, "margen": p["margen_obstaculo_m"], "largo_min": 5.0,
@@ -200,7 +243,7 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
                         f"{p['tolerancia_union_m']} m: {detalle}. Corrígelo en el KML.")
 
     # --- 4. Cuadrícula girada y tipos de celda --------------------------------------------------
-    todo = list(lotes_utm.values()) + [list(g.coords) for g in caminos_utm.values()] + obs_poligonos + obs_lineas
+    todo = list(lotes_utm.values()) + [list(g.coords) for g in caminos_utm.values()] + obs_poligonos + obs_lineas +         patios_utm
     todo_pts = [pt for g in todo for pt in g] + obs_puntos + puntos[K.BODEGA] + puntos[K.BASE]
     ref = Marco(0.0, 0.0, rumbo)
     uv = [ref.a_cuadricula(e, n) for e, n in todo_pts]
@@ -221,6 +264,8 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
     # Obstáculo: la celda toca el obstáculo. Con celdas de 12 m, media celda ya da más que el margen de 3 m
     # que deja la cosechadora; ampliarlo además volvería obstáculo a celdas que apenas lo rozan.
     obstaculo_amp = unary_union(obstaculos_m) if obstaculos_m else None
+    # Estación de trabajo: una celda es patio si al menos la fracción de campo cae en la estación
+    patio_zona = unary_union([Polygon(a_marco(c)) for c in patios_utm]) if patios_utm else None
     camino_amp = unary_union([g.buffer(p["ancho_camino_m"] / 2) for g in red_m.values()])
     linea_central = unary_union(list(red_m.values()))
     nucleo = s / 4  # el centro de la celda: la mitad central en cada eje
@@ -246,6 +291,8 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
             centro = box(x * s + nucleo, y * s + nucleo, (x + 1) * s - nucleo, (y + 1) * s - nucleo)
             if celda.intersects(camino_amp) and (not es_campo or centro.intersects(linea_central)):
                 tipo[(x, y)] = "camino"
+            elif patio_zona is not None and celda.intersection(patio_zona).area >= p["fraccion_campo"] * s * s:
+                tipo[(x, y)] = "patio"
             elif es_campo:
                 tipo[(x, y)] = "campo"
                 lote_de[(x, y)] = mejor
@@ -314,45 +361,50 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
         return (min(max(int(x // s), 0), ancho - 1), min(max(int(y // s), 0), alto - 1))
 
     caminos_c = {c for c, t in tipo.items() if t == "camino"}
-    junto_al_camino = sorted(c for c, t in tipo.items() if t == "fuera" and any(v in caminos_c for v in vecinos4(c)))
-    if not junto_al_camino:
-        raise ErrorMapa("no hay celdas fuera de campo junto a un camino para poner la bodega y las bases")
-    if puntos[K.BODEGA]:
-        ancla = celda_de(*puntos[K.BODEGA][0])
-        reporte.append("bodega: del punto 'bodega' del KML")
+    estacion = {c for c, t in tipo.items() if t == "patio"}
+    if estacion:
+        bodega, bases = _patio_en_estacion(estacion, caminos_c, lote_de, puntos, celda_de, vecinos4, p["n_bases"])
+        reporte.append(f"bodega y bases: en la estación de trabajo del KML ({len(estacion)} celdas de patio)")
     else:
-        mayor = max(lotes_m, key=lambda n: lotes_m[n].area)
-        celdas_mayor = [c for c, lt in lote_de.items() if lt == mayor]
-        entradas = [c for c in caminos_c if any(lote_de.get(v) == mayor for v in vecinos4(c))]
-        if not entradas:
-            raise ErrorMapa(f"el lote {mayor} no toca ningún camino")
-        ancla = min(entradas, key=lambda c: (min(abs(c[0] - d[0]) + abs(c[1] - d[1]) for d in celdas_mayor), c))
-        reporte.append(f"bodega: sin punto 'bodega' en el KML; junto a la entrada del lote más grande ({mayor})")
-    dist = {ancla: 0}
-    cola = deque([ancla])
-    while cola:  # distancia por camino desde el ancla
-        c = cola.popleft()
-        for v in vecinos4(c):
-            if v not in dist and (v in caminos_c or v == ancla):
-                dist[v] = dist[c] + 1
-                cola.append(v)
+        junto_al_camino = sorted(c for c, t in tipo.items() if t == "fuera" and any(v in caminos_c for v in vecinos4(c)))
+        if not junto_al_camino:
+            raise ErrorMapa("no hay celdas fuera de campo junto a un camino para poner la bodega y las bases")
+        if puntos[K.BODEGA]:
+            ancla = celda_de(*puntos[K.BODEGA][0])
+            reporte.append("bodega: del punto 'bodega' del KML")
+        else:
+            mayor = max(lotes_m, key=lambda n: lotes_m[n].area)
+            celdas_mayor = [c for c, lt in lote_de.items() if lt == mayor]
+            entradas = [c for c in caminos_c if any(lote_de.get(v) == mayor for v in vecinos4(c))]
+            if not entradas:
+                raise ErrorMapa(f"el lote {mayor} no toca ningún camino")
+            ancla = min(entradas, key=lambda c: (min(abs(c[0] - d[0]) + abs(c[1] - d[1]) for d in celdas_mayor), c))
+            reporte.append(f"bodega: sin punto 'bodega' en el KML; junto a la entrada del lote más grande ({mayor})")
+        dist = {ancla: 0}
+        cola = deque([ancla])
+        while cola:  # distancia por camino desde el ancla
+            c = cola.popleft()
+            for v in vecinos4(c):
+                if v not in dist and (v in caminos_c or v == ancla):
+                    dist[v] = dist[c] + 1
+                    cola.append(v)
 
-    def cercania(c):
-        por_camino = min((dist.get(v, 10 ** 6) for v in vecinos4(c) if v in caminos_c), default=10 ** 6)
-        return (por_camino, abs(c[0] - ancla[0]) + abs(c[1] - ancla[1]), c)
+        def cercania(c):
+            por_camino = min((dist.get(v, 10 ** 6) for v in vecinos4(c) if v in caminos_c), default=10 ** 6)
+            return (por_camino, abs(c[0] - ancla[0]) + abs(c[1] - ancla[1]), c)
 
-    candidatos = sorted(junto_al_camino, key=cercania)
-    bodega = candidatos[0]
-    if puntos[K.BASE]:
-        bases = []
-        for e, n in puntos[K.BASE]:
-            c = celda_de(e, n)
-            libres = [d for d in candidatos if d != bodega and d not in bases]
-            bases.append(c if c in libres else min(libres, key=lambda d: abs(d[0] - c[0]) + abs(d[1] - c[1])))
-    else:
-        bases = candidatos[1:1 + p["n_bases"]]
-    if len(bases) < p["n_bases"] and not puntos[K.BASE]:
-        raise ErrorMapa(f"solo caben {len(bases)} bases junto al camino; se pidieron {p['n_bases']}")
+        candidatos = sorted(junto_al_camino, key=cercania)
+        bodega = candidatos[0]
+        if puntos[K.BASE]:
+            bases = []
+            for e, n in puntos[K.BASE]:
+                c = celda_de(e, n)
+                libres = [d for d in candidatos if d != bodega and d not in bases]
+                bases.append(c if c in libres else min(libres, key=lambda d: abs(d[0] - c[0]) + abs(d[1] - c[1])))
+        else:
+            bases = candidatos[1:1 + p["n_bases"]]
+        if len(bases) < p["n_bases"] and not puntos[K.BASE]:
+            raise ErrorMapa(f"solo caben {len(bases)} bases junto al camino; se pidieron {p['n_bases']}")
     for c in [bodega] + bases:
         tipo[c] = "patio"
 
@@ -369,7 +421,7 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
     if abs(error_area) > p["tolerancia_area"]:
         raise ErrorMapa(f"el área cosechable difiere {100 * error_area:+.1f} % del área de los lotes "
                         f"(tolerancia ±{100 * p['tolerancia_area']:.0f} %)")
-    transitables = campo | caminos_c | {bodega} | set(bases)
+    transitables = campo | caminos_c | estacion | {bodega} | set(bases)
     alcanzadas, cola = {bodega}, deque([bodega])
     while cola:
         c = cola.popleft()
@@ -380,7 +432,7 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
     if campo - alcanzadas:
         raise ErrorMapa(f"{len(campo - alcanzadas)} celdas de campo no se alcanzan desde la bodega, "
                         f"por ejemplo {sorted(campo - alcanzadas)[0]}")
-    servicio = caminos_c | {bodega} | set(bases)
+    servicio = caminos_c | estacion | {bodega} | set(bases)
     red_celdas, cola = {bodega}, deque([bodega])
     while cola:
         c = cola.popleft()
@@ -414,7 +466,8 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
         "bodega": list(bodega),
         "bases": [list(b) for b in bases],
         "obstaculos": ordenadas("obstaculo"),
-        "caminos": ordenadas("camino") + [list(c) for c in sorted([bodega] + bases, key=lambda c: (c[1], c[0]))],
+        # caminos y patio (bodega, bases y el resto de la estación de trabajo, si la hay): transitables
+        "caminos": ordenadas("camino") + ordenadas("patio"),
         "fuera_de_campo": ordenadas("fuera"),
         "lotes": {n: [list(c) for c in sorted((c for c, lt in lote_de.items() if lt == n), key=lambda c: (c[1], c[0]))]
                   for n in lotes_m},
@@ -423,7 +476,7 @@ def convertir(ruta_kml: str | Path, parametros: dict | None = None) -> tuple[dic
             "epsg": EPSG_UTM,
             "origen_utm": [round(marco.e0, 3), round(marco.n0, 3)],
             "rumbo_grados": round(rumbo, 3),
-            "atribucion": ATRIBUCION_KML,
+            "atribucion": atribucion or ATRIBUCION_KML,
             "formas": {
                 "lotes": {n: redondear(list(pol.exterior.coords)[:-1]) for n, pol in lotes_m.items()},
                 "obstaculos": [redondear(list(o.exterior.coords)[:-1]) for o in obstaculos_m],
@@ -443,7 +496,7 @@ def construir_desde_config(ruta_config: str | Path) -> tuple[dict, list[str], Pa
     (mapa, reporte, ruta de salida). Las rutas del KML y de la salida son relativas a la configuración."""
     ruta = Path(ruta_config)
     conf = json.loads(ruta.read_text(encoding="utf-8"))
-    mapa, reporte = convertir(ruta.parent / conf["kml"], conf.get("parametros"))
+    mapa, reporte = convertir(ruta.parent / conf["kml"], conf.get("parametros"), conf.get("atribucion"))
     if conf.get("dem"):
         from .relieve import agregar_alturas
         reporte += agregar_alturas(mapa, conf["dem"] if Path(conf["dem"]).is_absolute() else ruta.parent / conf["dem"])

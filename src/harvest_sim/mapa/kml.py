@@ -10,6 +10,8 @@ acentos, y solo cuenta cómo empieza:
     surco / guia     -> GUIA      (línea: rumbo de los surcos del lote donde cae su punto medio)
     bodega           -> BODEGA    (punto; nuevo)
     base             -> BASE      (punto; nuevo)
+    estacion / patio -> PATIO     (polígono: estación de trabajo; ahí van la bodega y las bases). También cuenta
+                                  un polígono dentro de una carpeta (Folder) que se llame así
     otro nombre      -> línea: CAMINO; polígono o punto: OBSTACULO
 
 Solo se lee el contorno exterior de los polígonos (como en el script de C#).
@@ -23,7 +25,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-LOTE, CAMINO, OBSTACULO, GUIA, BODEGA, BASE = "lote", "camino", "obstaculo", "guia", "bodega", "base"
+LOTE, CAMINO, OBSTACULO, GUIA, BODEGA, BASE, PATIO = "lote", "camino", "obstaculo", "guia", "bodega", "base", "patio"
 POLIGONO, LINEA, PUNTO = "poligono", "linea", "punto"
 
 _KML = "{http://www.opengis.net/kml/2.2}"
@@ -48,8 +50,13 @@ def normalizar(nombre: str) -> str:
     return unicodedata.normalize("NFC", sin).strip()
 
 
-def clasificar(nombre: str, geometria: str) -> str:
-    """Tipo del elemento según cómo empieza su nombre (tabla de arriba)."""
+def _es_patio(nombre: str) -> bool:
+    return normalizar(nombre).startswith(("estacion", "patio"))
+
+
+def clasificar(nombre: str, geometria: str, carpeta: str = "") -> str:
+    """Tipo del elemento según cómo empieza su nombre (tabla de arriba). `carpeta` es el nombre de la carpeta
+    del KML que lo contiene: solo sirve para reconocer la estación de trabajo."""
     n = normalizar(nombre)
     if n.startswith(("cultivo", "lote")):
         return LOTE
@@ -63,6 +70,8 @@ def clasificar(nombre: str, geometria: str) -> str:
         return BODEGA
     if n.startswith("base"):
         return BASE
+    if geometria == POLIGONO and (_es_patio(nombre) or _es_patio(carpeta)):
+        return PATIO
     return CAMINO if geometria == LINEA else OBSTACULO
 
 
@@ -86,6 +95,11 @@ def _coordenadas(texto: str) -> list[tuple[float, float]]:
 def leer_kml(ruta: str | Path) -> list[Elemento]:
     """Lee todos los Placemark (en orden) con su tipo y sus coordenadas (lon, lat)."""
     raiz = ET.parse(ruta).getroot()
+    carpeta_de = {}  # Placemark -> nombre de la carpeta que lo contiene directamente
+    for folder in raiz.iter(f"{_KML}Folder"):
+        nodo = folder.find(f"{_KML}name")
+        for hijo in folder.findall(f"{_KML}Placemark"):
+            carpeta_de[hijo] = (nodo.text or "").strip() if nodo is not None else ""
     elementos = []
     for pm in raiz.iter(f"{_KML}Placemark"):
         nodo_nombre = pm.find(f"{_KML}name")
@@ -103,7 +117,7 @@ def leer_kml(ruta: str | Path) -> list[Elemento]:
             geometria, coords = PUNTO, _coordenadas(punto.text or "")
         else:
             continue
-        tipo = clasificar(nombre, geometria)
+        tipo = clasificar(nombre, geometria, carpeta_de.get(pm, ""))
         rumbo = rumbo_del_nombre(nombre) if tipo == LOTE else None
         elementos.append(Elemento(nombre, tipo, geometria, coords, rumbo))
     return elementos

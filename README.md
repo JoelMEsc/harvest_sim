@@ -17,7 +17,7 @@ Las **cosechadoras** recorren un campo en cuadrícula en serpentina. Cuando una 
 
 La simulación está escrita en Python y produce un log por corrida (`trace.json`). El visor, las métricas, las gráficas, los experimentos y el dashboard **solo leen ese archivo**: la simulación es la única fuente de verdad.
 
-> **Estado (2 de diciembre de 2026): todo integrado en `development`.**
+> **Estado (3 de diciembre de 2026): presentación final.** Todo está en `main`, con la etiqueta `v1.0-final` (también en el repositorio de Unity).
 > - Segunda entrega: escenarios A–F, subasta Contract Net, despacho anticipado, combustible, costo J y servidor FastAPI.
 > - Campo real de El Pueblito (escenario G, trace 2.3).
 > - Hileras reales con vueltas Dubins y descarga en marcha (trace 2.4).
@@ -25,8 +25,10 @@ La simulación está escrita en Python y produce un log por corrida (`trace.json
 > - G con incertidumbre.
 > - G realista (máquinas reales, trace 2.5) y recomendación de flota por ganancia neta con plazo (RF, F1–F9).
 > - Bot de Telegram, fase 1 (`bot/`): corre escenarios, simula campos y recomienda flotas desde el chat.
+> - Dashboard web (`web/`, Vite + React) que lee las corridas publicadas en Firestore: ver [`web/README.md`](web/README.md).
+> - Un segundo campo real, el **campo de pivote en medio círculo** (`escenario_medio_circulo`), convertido desde su KML y simulado con la configuración final (máquinas reales, hileras, velocidad por suelo y descarga en marcha).
 >
-> Hay 1032 pruebas de la simulación y 17 del bot. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión.
+> Hay 1053 pruebas de la simulación y 17 del bot. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión.
 >
 > - **Para usarlo:** [`docs/manual_usuario.md`](docs/manual_usuario.md).
 > - **Para retomarlo:** [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md).
@@ -86,9 +88,10 @@ La terminal imprime la flota recomendada, la ganancia de cada flota en pesos con
 **5. Verlo en 3D con Unity** (dos programas a la vez):
 
 1. Terminal 1: `bash scripts/servidor.sh`. Responde en http://127.0.0.1:8000/api/salud y tiene documentación en `/docs`.
-2. Abre [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) con Unity 6000.3.7f1. Usa la rama `dev`, con cámaras, modo noche, minimapa y filtros de visualización.
+2. Abre [`harvest-simu-visualization`](https://github.com/GioMax102/harvest-simu-visualization) con Unity 6000.3.7f1. Usa la rama `main`, con cámaras, modo noche, minimapa y filtros de visualización.
 3. Abre la escena `Assets/Scenes/HarvestPlayback.unity` y pulsa **Play**.
 4. Pulsa **Simular**: «El Pueblito · máquinas reales» ya viene elegido.
+   - También está «Campo de pivote (medio círculo) · máquinas reales», en el grupo «Campo real».
    - Teclas: `H` muestra todos los controles, `1`–`7` cambian de cámara, `N` activa el modo noche, `M` el minimapa y `V` los filtros de accesibilidad.
    - **Campo nuevo** simula un campo propio o pide la recomendación de flota, con su dashboard.
 
@@ -102,7 +105,7 @@ La terminal imprime la flota recomendada, la ganancia de cada flota en pesos con
    - `/recomendar 300 200 1` va mostrando el avance.
 
 **Comprobar que todo funciona:**
-- `pytest` corre las 1032 pruebas (~5 min).
+- `pytest` corre las 1053 pruebas (~5 min en Linux). En Windows fallan 5 que dependen de Linux (rutas `/tmp`, el fin de línea del KML y la codificación al leer el dashboard); en el CI pasan todas.
 - `PYTHONPATH=bot:src pytest bot/tests` corre las 17 del bot. Necesitan `bot/requirements.txt`.
 - `bash scripts/verificar_instalacion.sh` instala desde cero en una carpeta temporal y corre todo.
 
@@ -120,12 +123,16 @@ python -m harvest_sim.cli config/escenario_g_hileras.json --estrategia anticipad
 python tools/verificar_terreno.py --movimiento hileras                                   # lo mismo con hileras (y R14)
 python -m harvest_sim.cli config/escenario_g_en_marcha.json --estrategia anticipada_plus  # H6: el carro recibe al lado, sin que la cosechadora se detenga
 python -m harvest_sim.cli config/escenario_g_incertidumbre.json --estrategia anticipada_plus --seed 5   # G con rendimiento variable y mensajes retrasados
-python tools/kml_a_mapa.py --figura                                                     # regenera config/mapas/el_pueblito.json desde el KML
+python tools/kml_a_mapa.py --figura docs/figuras/terreno/el_pueblito_mapa.png          # regenera config/mapas/el_pueblito.json desde el KML
+python -m harvest_sim.cli config/escenario_medio_circulo.json --estrategia anticipada_plus   # campo de pivote en medio círculo, configuración final (~8 s)
+python tools/kml_a_mapa.py config/mapas/campo_medio_circulo.convertidor.json             # regenera su mapa desde el KML
 ```
 
 ---
 
 ## Resultados
+
+**Campo de pivote en medio círculo** (`escenario_medio_circulo`, `anticipada_plus`, seed 0): 14.5 ha en dos lotes partidos por un camino central, con la estación de trabajo del KML como patio de la bodega y las bases. Con la configuración final (máquinas reales, hileras, velocidad por suelo y descarga en marcha) la cosecha tarda **1 h 15 min** (3134 ticks), entrega **62.6 t** (100 %), con 3.2 % de ocio, 0 colisiones, 0 pasos sobre cultivo y 9 descargas en marcha que llevan 53 de las 62.6 t.
 
 **Recomendación de flota** (detalle en [`docs/resultados_finanzas.md`](docs/resultados_finanzas.md)):
 - **Sin plazo gana la flota mínima (1+1)** en 25, 50, 100 y 200 ha (en 200 ha tarda 5 días). Con cobro por hora, una flota más grande paga casi las mismas horas-máquina, más el tiempo ocioso, y solo ahorra unas toneladas de pérdida.
@@ -381,7 +388,7 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 ## Pruebas y CI
 
 ```bash
-pytest                                                    # 1032 pruebas
+pytest                                                    # 1053 pruebas
 pytest tests/test_integracion.py                          # corridas completas de A–F (y D, E, F con las 4 estrategias)
 pytest tests/test_terreno_integracion.py                  # G completo: R10, R12, R13 y compactación del suelo
 python tools/verificar_terreno.py                         # G × 4 estrategias × 20 seeds (~3 min), revisado desde el trace
@@ -414,7 +421,8 @@ GitHub Actions (`.github/workflows/ci.yml`) corre `pytest` con Python 3.12 en ca
 ## Estructura del repositorio
 
 ```
-config/                  escenarios A–G (G también con hileras, en marcha, incertidumbre y G realista); experimentos en config/experimentos/; mapas reales en config/mapas/ (KML, JSON y DEM);
+config/                  escenarios A–G (G también con hileras, en marcha, incertidumbre y G realista) y el campo de pivote (escenario_medio_circulo);
+                         experimentos en config/experimentos/; mapas reales en config/mapas/ (KML, JSON y DEM de El Pueblito y del medio círculo);
                          tablas Q entrenadas en config/aprendizaje/; fichas de máquinas en config/maquinas/, precios en config/precios/ y fuentes en config/fuentes.json
 src/harvest_sim/
 ├── config.py            carga y validación de la configuración
@@ -439,6 +447,8 @@ tools/                   validar_trace.py, correr_experimento.py, verificar_terr
 scripts/                 correr_todos.sh, verificar_instalacion.sh, servidor.sh
 tests/                   pruebas; tests/fixtures/ con los logs de ejemplo (2.1, 2.2 y 2.3)
 docs/                    documentación (ver abajo)
+web/                     dashboard web (Vite + React) sobre las corridas publicadas en Firestore (tools/publicar_firestore.py)
+bot/                     bot de Telegram (fase 1), con su propio requirements.txt
 runs/                    salidas de las corridas (no se versionan)
 ```
 
