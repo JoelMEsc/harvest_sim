@@ -22,6 +22,10 @@ Costos y flota (plan docs/planes/plan_finanzas_flota.md, F6):
     POST /api/economia       (el mismo cuerpo que /api/simulaciones) + "modo"   # pesos de esa corrida (caché)
     POST /api/recomendaciones {"campo", "plazo_dias", "max_cosechadoras", "max_carros", "seeds", ...} -> {"id"}
     GET  /api/recomendaciones/{id}                             # estado, avance, lugar en la fila y resultado
+    POST /api/flota_por_plazo {"escenario", "plazo_dias" (o "limite_h"), "estrategia", "seed", "verificar"}
+                             # mapas reales: la flota de mayor ganancia que cosecha antes del plazo (días de la
+                             # jornada del escenario, 8 h), verificada simulando; luego POST /api/simulaciones
+                             # {"escenario", "estrategia", "seed", "cambios"} con los "cambios" que devuelve (caché)
     GET  /dashboard/simulacion?largo_m=&ancho_m=&cosechadoras=&carros=&seed=&modo=   # página económica (F7)
     GET  /dashboard/{id}                                       # página de una recomendación (F7)
 
@@ -115,6 +119,18 @@ class Recomendacion(BaseModel):
     seeds: int = Field(default=3, ge=1, le=10)
     max_candidatas: int = Field(default=4, ge=1, le=16)
     modo: str = "hora"
+
+
+class FlotaPorPlazo(BaseModel):
+    """Cuerpo de POST /api/flota_por_plazo: un escenario con mapa real (catálogo: "flota_por_plazo") y el plazo para
+    cosechar antes de que el grano se eche a perder, en días (de la jornada del escenario) o en horas de trabajo."""
+    escenario: str
+    plazo_dias: float | None = Field(default=None, gt=0, le=MAX_PLAZO_DIAS)
+    limite_h: float | None = Field(default=None, gt=0, le=MAX_PLAZO_DIAS * 24)
+    estrategia: str | None = None
+    seed: int | None = Field(default=None, ge=0)
+    verificar: bool = True
+    max_intentos: int = Field(default=3, ge=1, le=6)
 
 
 class NuevaSesion(Simulacion):
@@ -357,6 +373,9 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
                 "grupo": grupo, "orden": info.get("orden", 999), "recomendado": bool(info.get("recomendado", False)),
                 "duracion_aprox_s": info.get("duracion_aprox_s"), "con_azar": tiene_azar(c),
                 "estrategia_sugerida": info.get("estrategia_sugerida"),
+                "flota_por_plazo": bool(info.get("flota_por_plazo", False)),
+                # horas de trabajo de un día de plazo (la jornada del escenario); None sin tiempo real
+                "horas_por_dia": ((c.get("real") or {}).get("jornada_max_s", 28800) / 3600) if c.get("real") else None,
             })
         filas.sort(key=lambda f: (grupos.get(f["grupo"], {}).get("orden", 999), f["orden"], f["nombre"]))
         return {"escenarios": filas,
@@ -464,6 +483,56 @@ def crear_app(simulador: Callable[[dict], dict] | None = None, carpeta_config: s
         estado = estado_publico(rid)
         pendientes.put(rid)
         return estado
+
+    @app.post("/api/flota_por_plazo")
+    def flota_por_plazo(cuerpo: FlotaPorPlazo) -> dict:
+        """Mapas reales (El Pueblito, medio círculo): la flota de mayor ganancia que cosecha todo antes del plazo.
+        El día es la jornada del escenario (`real.jornada_max_s`, 8 h): 14 días son 112 h de trabajo. Estima las
+        flotas (hasta 4 cosechadoras × 3 carros) sin simular y, con `verificar`, simula la elegida (y corrige si la
+        estimación se equivocó). Las corridas quedan en la caché: pedir luego el trace con los "cambios" de la
+        respuesta no vuelve a simular."""
+        import math
+
+        from .config import cargar_mapa
+        from .datos.flota import PORCENTAJE_COMPLETO, estimar_en_mapa, flota_de_fichas, flota_para_plazo
+        if (cuerpo.plazo_dias is None) == (cuerpo.limite_h is None):
+            raise HTTPException(422, {"mensaje": "plazo inválido",
+                                      "errores": ["da el plazo en días (plazo_dias) o en horas (limite_h), uno"]})
+        info = cargar_catalogo(carpeta)["escenarios"].get(cuerpo.escenario, {})
+        config = config_de(cuerpo.escenario, cuerpo.estrategia, cuerpo.seed, {})
+        if not info.get("flota_por_plazo") or not config.get("mapa") or not config.get("real"):
+            raise HTTPException(422, {"mensaje": "este escenario no admite flota por plazo",
+                                      "errores": ["solo los mapas reales con máquinas reales del catálogo "
+                                                  "(flota_por_plazo)"]})
+        jornada_s = config["real"].get("jornada_max_s", 28800)
+        horas_por_dia = jornada_s / 3600
+        plazo_h = cuerpo.limite_h if cuerpo.limite_h is not None else cuerpo.plazo_dias * horas_por_dia
+        mapa = cargar_mapa(config["mapa"], carpeta)
+        maquinas = flota_de_fichas(config)
+
+        def cambios(c: int, k: int) -> dict:
+            """La flota y, si la estimación pasa de la jornada, un tope de corrida más largo (la corrida no se
+            detiene de noche: los días salen de las horas). Igual para la misma flota: el trace sale de la caché."""
+            cambio = {"num_cosechadoras": c, "num_carros": k}
+            estimada = estimar_en_mapa(mapa, c, k, maquinas, dict(precios_de(), jornada_h=horas_por_dia))["horas"]
+            if estimada * 1.5 > jornada_s / 3600:
+                cambio["real"] = {**config["real"], "jornada_max_s": math.ceil(estimada * 1.5 + 1) * 3600}
+            return cambio
+
+        def simular_flota(c: int, k: int) -> tuple[float, bool]:
+            trace = correr(config_de(cuerpo.escenario, cuerpo.estrategia, cuerpo.seed, cambios(c, k)))
+            m = trace["metricas"]
+            horas = m["tiempo_completacion"] * trace["mundo"].get("segundos_por_tick", 1) / 3600
+            return horas, (m.get("porcentaje_entregado") or 0) >= PORCENTAJE_COMPLETO
+
+        try:
+            resultado = flota_para_plazo(mapa, plazo_h, maquinas, precios_de(), horas_por_dia, MAX_COSECHADORAS,
+                                         MAX_CARROS, simular_flota if cuerpo.verificar else None,
+                                         cuerpo.max_intentos)
+        except ValueError as exc:
+            raise HTTPException(422, {"mensaje": "no se pudo estimar la flota", "errores": [str(exc)]}) from exc
+        return {"escenario": cuerpo.escenario, **resultado,
+                "cambios": cambios(resultado["cosechadoras"], resultado["carros"])}
 
     @app.get("/dashboard/simulacion", response_class=HTMLResponse)
     def dashboard_simulacion(largo_m: float, ancho_m: float, cosechadoras: int = 2, carros: int = 2,

@@ -94,6 +94,7 @@ La terminal imprime la flota recomendada, la ganancia de cada flota en pesos con
    - También está «Campo de pivote (medio círculo) · máquinas reales», en el grupo «Campo real».
    - Teclas: `H` muestra todos los controles, `1`–`7` cambian de cámara, `N` activa el modo noche, `M` el minimapa y `V` los filtros de accesibilidad.
    - **Campo nuevo** simula un campo propio o pide la recomendación de flota, con su dashboard.
+   - **Plazo para cosechar** (en los dos mapas reales, en la pestaña «Escenario» del panel lateral): escribe cuánto tiempo hay antes de que el grano se eche a perder («2 semanas», «14 días»; 8 h de trabajo al día) y pulsa **Simular**. El servidor elige la flota de mayor ganancia que termina a tiempo, la verifica simulando y Unity reproduce esa flota. Vacío: la flota del escenario (2+2).
 
 **6. Desde Telegram** (opcional):
 
@@ -320,6 +321,7 @@ python viz/dashboard_finanzas.py --recomendacion runs/flota_100ha.json --salida 
 - **Qué entrega:** la recomendación con su IC 95 % y la sensibilidad a cada precio ±20 %.
 - **Precios:** `config/precios/mexico_2026.json`, cada uno con su fuente o su supuesto.
 - **Con el servidor:** `POST /api/recomendaciones` y `/dashboard/{id}`; en Unity, el panel «Campo nuevo».
+- **En los mapas reales, con plazo:** `POST /api/flota_por_plazo {"escenario", "plazo_dias"}` (o `"limite_h"` en horas de trabajo) elige la flota de mayor ganancia que cosecha El Pueblito o el medio círculo antes del plazo. Cada día de plazo son 8 h de trabajo, la jornada del escenario, y la ganancia resta la renta y el grano perdido por día de retraso. Estima las flotas de hasta 4 cosechadoras y 3 carros con la geometría del mapa y una calibración medida (error medio de 2–3 %). Luego simula la elegida y, si la estimación se equivocó, prueba otra (hasta 3 corridas). El trace de esa flota queda en la caché del servidor. Detalle en [`docs/decisiones.md`](docs/decisiones.md) (2026-12-03).
 - **Contrato:** [`docs/especificacion_terreno.md`](docs/especificacion_terreno.md) §16.
 
 ### Datos de ejemplo (sin la simulación)

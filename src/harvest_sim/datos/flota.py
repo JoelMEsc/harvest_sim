@@ -67,34 +67,46 @@ def flota_de_fichas(base: dict | None = None) -> fichas.Flota:
 
 def estimar(largo_m: float, ancho_m: float, cosechadoras: int, carros: int, maquinas: fichas.Flota, precios: dict,
             eficiencia: float = EFICIENCIA_CAMPO) -> dict:
-    """Horas, días y ganancia de la cosecha estimadas para una flota (cobro por hora), sin simular."""
+    """Horas, días y ganancia de la cosecha estimadas para una flota (cobro por hora), sin simular. Un carro: de una
+    esquina a un punto al azar del campo hay (largo + ancho) / 2 en promedio (Manhattan)."""
+    return _estimar(largo_m * ancho_m, (largo_m + ancho_m) / 2, cosechadoras, carros, maquinas, precios, eficiencia)
+
+
+def _estimar(area_m2: float, distancia: float, cosechadoras: int, carros: int, maquinas: fichas.Flota, precios: dict,
+             eficiencia: float = EFICIENCIA_CAMPO, eficiencia_carro: float = EFICIENCIA_CARRO,
+             interferencia: float = INTERFERENCIA) -> dict:
+    """`estimar` para cualquier campo: su área y la distancia media de la bodega a un punto del campo."""
     if cosechadoras < 1 or carros < 1:
         raise ValueError("flota: al menos una cosechadora y un carro")
     co, ca = maquinas.cosechadora.si, maquinas.carro.si
-    area_m2 = largo_m * ancho_m
     total_kg = maquinas.rendimiento_kg_m2 * area_m2
-    eficiencia = eficiencia * max(0.5, 1 - INTERFERENCIA * (cosechadoras - 1))
+    eficiencia = eficiencia * max(0.5, 1 - interferencia * (cosechadoras - 1))
     ritmo_cosechadora = maquinas.rendimiento_kg_m2 * co["ancho_cabezal"] * co["velocidad_cosecha"] * eficiencia * 3600
-    # un carro: de una esquina a un punto al azar del campo hay (largo + ancho) / 2 en promedio (Manhattan)
-    distancia = (largo_m + ancho_m) / 2
     ciclo_h = (distancia / ca["velocidad_vacio"] + distancia / ca["velocidad_cargado"]
                + maquinas.capacidad_carro_kg / maquinas.descarga_cosechadora_kg_s
                + maquinas.capacidad_carro_kg / maquinas.descarga_carro_kg_s) / 3600
-    ritmo_carro = maquinas.capacidad_carro_kg / ciclo_h * EFICIENCIA_CARRO
+    ritmo_carro = maquinas.capacidad_carro_kg / ciclo_h * eficiencia_carro
     ritmo = min(cosechadoras * ritmo_cosechadora, carros * ritmo_carro)
     horas = total_kg / ritmo
+    dias, ganancia = _cuentas(area_m2, cosechadoras, carros, horas, maquinas, precios)
+    return {"cosechadoras": cosechadoras, "carros": carros, "horas": round(horas, 3), "dias": dias,
+            "limita": "carros" if carros * ritmo_carro < cosechadoras * ritmo_cosechadora else "cosechadoras",
+            "ganancia_cosecha": round(ganancia, 2)}
+
+
+def _cuentas(area_m2: float, cosechadoras: int, carros: int, horas: float, maquinas: fichas.Flota,
+             precios: dict) -> tuple[int, float]:
+    """Días y ganancia de la cosecha (cobro por hora) de una flota que tarda `horas` de trabajo: el grano menos lo
+    que se pierde por cada día de retraso, menos la renta y el diésel."""
     jornada = precios["jornada_h"]
     dias = max(1, math.ceil(horas / jornada - 1e-9))
-    toneladas = total_kg / 1000
+    toneladas = maquinas.rendimiento_kg_m2 * area_m2 / 1000
     # grano parejo en el tiempo: la parte de las horas que cae en cada día
     por_dia = [toneladas * min(jornada, horas - d * jornada) / horas for d in range(dias)]
     perdidas_t = sum(t * precios["perdida_por_dia"] * d for d, t in enumerate(por_dia))
     renta = (cosechadoras * precios["renta_cosechadora_dia"] + carros * precios["renta_carro_dia"]) * horas / jornada
     diesel = 0.0 if precios["renta_incluye_diesel"] else LITROS_POR_HA * area_m2 / 1e4 * precios["precio_diesel_l"]
-    ganancia = (toneladas - perdidas_t) * precios["precio_maiz_t"] - renta - diesel
-    return {"cosechadoras": cosechadoras, "carros": carros, "horas": round(horas, 3), "dias": dias,
-            "limita": "carros" if carros * ritmo_carro < cosechadoras * ritmo_cosechadora else "cosechadoras",
-            "ganancia_cosecha": round(ganancia, 2)}
+    return dias, (toneladas - perdidas_t) * precios["precio_maiz_t"] - renta - diesel
 
 
 # ------------------------------------------------------------------ 2. candidatas
@@ -265,4 +277,131 @@ def recomendar(largo_m: float, ancho_m: float, precios: dict, max_cosechadoras: 
         "estimaciones": estimaciones, "candidatas": [list(f) for f in elegidas],
         **resultado,
         "sensibilidad": sensibilidad(trazas, precios, modo, plazo_dias=plazo_dias),
+    }
+
+
+# ------------------------------------------------------------------ flota para un límite de tiempo (mapas reales)
+
+# Calibración por mapa: eficiencia de la cosechadora, de los carros e interferencia entre cosechadoras que mejor
+# reproducen las horas simuladas de 12 flotas (1–4 cosechadoras × 1–3 carros) con su escenario y anticipada_plus,
+# seed 0 (barrido del 2026-12-03, docs/decisiones.md): error medio 3.1 % y máximo 8.2 % en el medio círculo; 2.2 % y
+# 10.9 % en El Pueblito. `max_carros` = 3: con 4 carros el medio círculo se atora (las corridas no terminan en
+# 10 min y la que llegó al tope de 8 h entregó 0 kg) y en El Pueblito no se calibró. Un mapa sin calibrar usa los
+# valores del campo generado.
+CALIBRACION_MAPAS: dict[str, dict[str, float]] = {
+    "el_pueblito": {"eficiencia": 0.70, "eficiencia_carro": 0.38, "interferencia": 0.06, "max_carros": 3},
+    "campo_medio_circulo": {"eficiencia": 0.81, "eficiencia_carro": 0.36, "interferencia": 0.08, "max_carros": 3},
+}
+PORCENTAJE_COMPLETO = 99.9  # una corrida que entrega menos no terminó (se atoró o llegó al tope de la jornada)
+
+
+def geometria_de_mapa(mapa: dict) -> dict:
+    """Celdas de campo, área (m²) y distancia media de la bodega a una celda de campo (Manhattan, m)."""
+    fuera = {tuple(c) for clave in ("fuera_de_campo", "caminos", "obstaculos") for c in mapa[clave]}
+    campo = [(x, y) for x in range(mapa["ancho"]) for y in range(mapa["alto"]) if (x, y) not in fuera]
+    if not campo:
+        raise ValueError(f"flota: el mapa {mapa.get('nombre')} no tiene celdas de campo")
+    lado = mapa["tamano_celda_m"]
+    bx, by = mapa["bodega"]
+    distancia = sum(abs(x - bx) + abs(y - by) for x, y in campo) / len(campo) * lado
+    return {"celdas": len(campo), "area_m2": len(campo) * lado ** 2, "distancia_m": distancia}
+
+
+def estimar_en_mapa(mapa: dict, cosechadoras: int, carros: int, maquinas: fichas.Flota, precios: dict) -> dict:
+    """`estimar` para un mapa real, con su área, su distancia a la bodega y su calibración."""
+    g = geometria_de_mapa(mapa)
+    cal = CALIBRACION_MAPAS.get(mapa.get("nombre"), {})
+    return _estimar(g["area_m2"], g["distancia_m"], cosechadoras, carros, maquinas, precios,
+                    cal.get("eficiencia", EFICIENCIA_CAMPO), cal.get("eficiencia_carro", EFICIENCIA_CARRO),
+                    cal.get("interferencia", INTERFERENCIA))
+
+
+def _mejor(fila: dict) -> tuple:
+    """Orden de preferencia: mayor ganancia; a igual ganancia, menos máquinas y más rápida."""
+    return -fila["ganancia_cosecha"], fila["cosechadoras"] + fila["carros"], fila["horas"], fila["cosechadoras"]
+
+
+def flota_para_plazo(mapa: dict, plazo_h: float, maquinas: fichas.Flota, precios: dict, horas_por_dia: float,
+                     max_cosechadoras: int = 4, max_carros: int = 4, simular=None, max_intentos: int = 3) -> dict:
+    """La flota de mayor ganancia que cosecha el mapa dentro del plazo: `plazo_h` horas de trabajo, a
+    `horas_por_dia` por día (un plazo de 14 días a 8 h/día son 112 h). La ganancia resta la renta y el grano que se
+    pierde por cada día de retraso (`perdida_por_dia`), con días de `horas_por_dia`.
+
+    1. Estima las horas de cada flota (1..max × 1..max; el mapa puede bajar `max_carros`) sin simular.
+    2. Sin `simular`, elige la de mayor ganancia que la estimación pone dentro del plazo (o la más rápida, si
+       ninguna alcanza).
+    3. Con `simular(cosechadoras, carros) -> (horas, completa)` la verifica: simula la elegida y corrige las demás
+       estimaciones por lo que se equivocó (horas simuladas / estimadas). Si se pasó, prueba la siguiente que,
+       corregida, alcanza; si una mejor alcanzaría, la prueba también. Hasta `max_intentos` corridas. Gana la mejor
+       simulada que termina a tiempo; si ninguna, la más rápida simulada (alcanza=False).
+    """
+    if not plazo_h > 0 or not horas_por_dia > 0:
+        raise ValueError("flota: el plazo y las horas por día deben ser positivos")
+    precios = dict(precios, jornada_h=horas_por_dia)
+    area_m2 = geometria_de_mapa(mapa)["area_m2"]
+    max_carros = min(max_carros, int(CALIBRACION_MAPAS.get(mapa.get("nombre"), {}).get("max_carros", max_carros)))
+    estimaciones = [estimar_en_mapa(mapa, c, k, maquinas, precios)
+                    for c in range(1, max_cosechadoras + 1) for k in range(1, max_carros + 1)]
+    for e in estimaciones:
+        e["dentro"] = e["horas"] <= plazo_h + 1e-9
+    probadas: list[dict] = []
+    factor = 1.0
+
+    def corregida(e: dict) -> dict:  # con la corrección: comparable con las ya simuladas
+        horas = e["horas"] * factor
+        dias, ganancia = _cuentas(area_m2, e["cosechadoras"], e["carros"], horas, maquinas, precios)
+        return {**e, "horas": horas, "dias": dias, "ganancia_cosecha": ganancia}
+
+    def siguiente() -> dict | None:
+        hechas = {(p["cosechadoras"], p["carros"]) for p in probadas}
+        libres = [corregida(e) for e in estimaciones if (e["cosechadoras"], e["carros"]) not in hechas]
+        exitosas = [p for p in probadas if p["alcanza"]]
+        tope = min((_mejor(p) for p in exitosas), default=None)
+        dentro = [e for e in libres if e["horas"] <= plazo_h + 1e-9 and (tope is None or _mejor(e) < tope)]
+        if dentro:
+            return min(dentro, key=_mejor)
+        if exitosas or not libres:
+            return None
+        return min(libres, key=lambda e: (e["horas"], _mejor(e)))  # ninguna alcanza: la más rápida
+
+    def fila(c: int, k: int, horas: float, completa: bool, estimada: float) -> dict:
+        dias, ganancia = _cuentas(area_m2, c, k, horas, maquinas, precios)
+        return {"cosechadoras": c, "carros": k, "horas_estimadas": estimada, "horas": round(horas, 3),
+                "dias": dias, "completa": bool(completa), "alcanza": bool(completa) and horas <= plazo_h + 1e-9,
+                "ganancia_cosecha": round(ganancia, 2)}
+
+    if simular is None:
+        e = siguiente()
+        e = next(x for x in estimaciones if (x["cosechadoras"], x["carros"]) == (e["cosechadoras"], e["carros"]))
+        elegida = {**e, "horas_estimadas": e["horas"], "horas_simuladas": None, "alcanza": e["dentro"]}
+    else:
+        for _ in range(max_intentos):
+            e = siguiente()
+            if e is None:
+                break
+            estimada = next(x["horas"] for x in estimaciones
+                            if (x["cosechadoras"], x["carros"]) == (e["cosechadoras"], e["carros"]))
+            horas, completa = simular(e["cosechadoras"], e["carros"])
+            probadas.append(fila(e["cosechadoras"], e["carros"], horas, completa, estimada))
+            if completa:  # una corrida atorada no dice nada de cuánto se equivoca la estimación
+                factor = horas / estimada
+        exitosas = [p for p in probadas if p["alcanza"]]
+        completas = [p for p in probadas if p["completa"]] or probadas
+        p = min(exitosas, key=_mejor) if exitosas else min(completas, key=lambda p: p["horas"])
+        elegida = {**p, "horas_simuladas": p["horas"]}
+        elegida["limita"] = next(x["limita"] for x in estimaciones
+                                 if (x["cosechadoras"], x["carros"]) == (p["cosechadoras"], p["carros"]))
+    menor = min(estimaciones, key=lambda e: (e["cosechadoras"] + e["carros"], e["cosechadoras"]))
+    return {
+        "plazo_h": plazo_h, "horas_por_dia": horas_por_dia, "plazo_dias": round(plazo_h / horas_por_dia, 3),
+        "cosechadoras": elegida["cosechadoras"], "carros": elegida["carros"], "alcanza": elegida["alcanza"],
+        "horas_estimadas": elegida["horas_estimadas"], "horas_simuladas": elegida["horas_simuladas"],
+        "dias": elegida["dias"], "ganancia_cosecha": round(elegida["ganancia_cosecha"], 2),
+        "limita": elegida["limita"],
+        # ¿hasta la flota más chica alcanza (según la estimación)? Entonces el plazo no obliga a rentar más.
+        "sobra_plazo": menor["dentro"],
+        "criterio": "la flota de mayor ganancia (renta y pérdida por día de retraso) que termina dentro del plazo",
+        "estimaciones": [{k: e[k] for k in ("cosechadoras", "carros", "horas", "dias", "limita", "ganancia_cosecha",
+                                            "dentro")} for e in estimaciones],
+        "probadas": probadas,
     }
