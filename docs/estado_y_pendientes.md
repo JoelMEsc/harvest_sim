@@ -14,6 +14,7 @@
 | Cierre antes de M2: regresión de G (K1), M1 con descarga en marcha (K2), G con incertidumbre (K3) y PlayMode de Unity (K4) | Hecho | `docs/plan_terreno.md` §«Cierre antes de M2» |
 | Entrega: `development` → `main` (K5) | Hecho (3 dic): `main` tiene todo, con la etiqueta `v1.0-final` en los dos repositorios | `docs/plan_terreno.md` |
 | Segundo campo real: pivote en medio círculo (`escenario_medio_circulo`) | Hecho (3 dic): KML a mapa con estación de trabajo, configuración final y trace 2.5 en Unity | `README.md` §Resultados, `docs/especificacion_terreno.md` §3 |
+| Flota por plazo para cosechar en los mapas reales (El Pueblito y medio círculo) | Hecho (3 dic, rama `oswaldo/flota-mapas-reales`): `POST /api/flota_por_plazo` elige la flota de mayor ganancia que termina antes del plazo (días de 8 h) y la verifica simulando; en Unity, «Plazo para cosechar» en la sección «ESCENARIO» | `docs/decisiones.md` (2026-12-03), `docs/manual_usuario.md` §7.2.1 |
 | G realista (R0–R7): máquinas reales con fuentes, tiempo real, kg, litros, trace 2.5 y Unity | Hecho (harvest_sim #48–#50 y el PR de R7; Unity #14) | `docs/planes/plan_g_realista.md`, `docs/resultados_g_real.md` |
 | Recomendación de flota por ganancia neta (RF) | Hecho (F1–F9, harvest_sim #53–#61 y el PR de F9; Unity #15): campo generado, rutas más rápidas y atascos corregidos, precios con fuente, cuentas en pesos, recomendación con plazo, servidor, dashboard y panel «Campo nuevo» | `docs/resultados_finanzas.md`, `docs/planes/plan_finanzas_flota.md`, `docs/especificacion_terreno.md` §16 |
 | M2–M12 | **Pendiente** | `docs/plan_terreno.md` §«Mejoras»; plan detallado en `docs/planes/plan_terreno_detallado.md` §4b |
@@ -64,7 +65,7 @@ bash scripts/correr_todos.sh                             # A–G, gráficas, exp
 | Reentrenar M1 (~21 min por algoritmo en G) | `python tools/entrenar_despacho.py config/<escenario>.json --algoritmo {qlearning,sarsa} --episodios 60 --epsilon 0.2`; las tablas quedan en `config/aprendizaje/` y se versionan |
 | Regenerar el mapa desde el KML y el DEM (sin red) | `python tools/kml_a_mapa.py --figura docs/figuras/terreno/el_pueblito_mapa.png`; el medio círculo, con `config/mapas/campo_medio_circulo.convertidor.json` como primer argumento |
 | Traces para Unity | `python tools/exportar_traces_unity.py ../harvest-simu-visualization/Assets/Data/Traces/<carpeta> --escenarios ... --estrategias ... --seed 0`; se documentan en `Assets/Data/Traces/README.md` |
-| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 145/145 (3 dic). Con `-testPlatform PlayMode`: 18/18; 2 son de punta a punta y solo prueban algo con el servidor encendido |
+| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 173/173 (3 dic). Con `-testPlatform PlayMode`: 19/19; 2 son de punta a punta y solo prueban algo con el servidor encendido |
 | Capturas de Unity | `Unity -batchmode -projectPath ... -executeMethod HarvestSim.Editor.HarvestCapture.CaptureFromCommandLine -captureDir <carpeta> -captureTrace <Assets/...json> -captureTick N [-captureFraction 0.5] [-captureHud] -quit` |
 
 **Escenarios con mapa:**
@@ -97,6 +98,7 @@ Falta:
     - desde #64, 200 ha tarda ~85 min por recomendación y 100 ha ~25 min (antes 26–30 y 5–7): medir dónde se fue el tiempo, y después perfilar otra vez (A* con rumbo, BFS repetidos) o adelantar M12 (Rust);
     - revisar el rendimiento de la ficha del cultivo (4.5 t/ha) contra el SIAP de la región; la prensa de Jalisco reporta 7–13 t/ha;
     - pérdidas que crecen con el retraso (la curva de Ohio State) y una renta mínima por día, si Joel lo pide; el plazo de cosecha ya está.
+5. **Con 4 carros, el medio círculo se atora** (3 dic): 1+4, 2+4, 3+4 y 4+4 no terminaron en más de 10 min (las demás flotas tardan 11–39 s), y la que llegó al tope de 8 h entregó 0 de 62 612 kg. Puede ser que 5 o más máquinas no quepan para salir del patio de la estación (8 bases en una franja de 2 celdas); falta confirmarlo. Por eso la flota por límite usa hasta 3 carros (`CALIBRACION_MAPAS`). En El Pueblito no se midió con 4 carros. También puede ser el mismo bloqueo del horizonte de rutas que atora 2+2 en campos de 20×14 o más. Hay que encontrar el atasco antes de subir el tope a 4 carros.
 
 ### 4.1a Selector de escenarios claro en Unity (hecho, 1 dic)
 

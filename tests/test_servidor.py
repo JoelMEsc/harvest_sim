@@ -254,3 +254,65 @@ def test_recomendacion_que_falla_y_la_que_no_existe():
     assert c.get("/api/recomendaciones/r999").status_code == 404
     assert c.post("/api/recomendaciones", json={"campo": {"largo_m": 30, "ancho_m": 30}}).status_code == 422
     assert c.post("/api/recomendaciones", json={"campo": CAMPO, "plazo_dias": 0}).status_code == 422
+
+
+# ---------------------------------------------------------------- flota por límite de tiempo (mapas reales)
+
+class SimuladorConHoras(Simulador):
+    """El trace de ejemplo con las horas de la flota: 3 h / cosechadoras (los carros no cuentan)."""
+
+    def __call__(self, config):
+        trace = super().__call__(config)
+        trace["schema_version"] = "2.5"
+        trace["mundo"].update(segundos_por_tick=1.44, unidad_grano="kg")
+        trace["metricas"]["tiempo_completacion"] = round(3 / config["num_cosechadoras"] * 3600 / 1.44)
+        trace["metricas"]["porcentaje_entregado"] = 100.0
+        return trace
+
+
+def test_escenarios_que_admiten_flota_por_plazo(cliente):
+    c, _ = cliente
+    filas = {f["nombre"]: f for f in c.get("/api/escenarios").json()["escenarios"]}
+    assert {n for n, f in filas.items() if f["flota_por_plazo"]} == {"escenario_g_real", "escenario_medio_circulo"}
+    assert filas["escenario_g_real"]["horas_por_dia"] == 8 and filas["escenario_a"]["horas_por_dia"] is None
+
+
+def test_flota_por_plazo_verifica_y_deja_el_trace_en_la_cache():
+    simulador = SimuladorConHoras()
+    c = TestClient(crear_app(simulador=simulador, carpeta_config=RAIZ / "config"))
+    cuerpo = {"escenario": "escenario_medio_circulo", "limite_h": 1.6, "estrategia": "anticipada_plus", "seed": 0}
+    r = c.post("/api/flota_por_plazo", json=cuerpo)
+    assert r.status_code == 200, r.text
+    f = r.json()
+    assert f["alcanza"] and f["horas_simuladas"] <= 1.6 and f["cosechadoras"] >= 2 and f["horas_por_dia"] == 8
+    assert f["cambios"] == {"num_cosechadoras": f["cosechadoras"], "num_carros": f["carros"]}
+    assert 1 <= len(f["probadas"]) <= 3 and len(f["estimaciones"]) == 12
+    corridas = len(simulador.llamadas)
+    assert corridas == len(f["probadas"])
+    trace = c.post("/api/simulaciones", json={"escenario": cuerpo["escenario"], "estrategia": "anticipada_plus",
+                                              "seed": 0, "cambios": f["cambios"]})
+    assert trace.status_code == 200 and len(simulador.llamadas) == corridas, "el trace sale de la caché"
+    sin_verificar = c.post("/api/flota_por_plazo", json={**cuerpo, "verificar": False}).json()
+    assert sin_verificar["probadas"] == [] and len(simulador.llamadas) == corridas
+
+
+def test_flota_por_plazo_en_dias_usa_la_jornada_del_escenario():
+    simulador = SimuladorConHoras()
+    c = TestClient(crear_app(simulador=simulador, carpeta_config=RAIZ / "config"))
+    f = c.post("/api/flota_por_plazo", json={"escenario": "escenario_g_real", "plazo_dias": 14}).json()
+    assert f["plazo_h"] == 14 * 8 and f["plazo_dias"] == 14 and f["sobra_plazo"]
+    assert f["alcanza"] and f["dias"] == 1 and all(e["dentro"] for e in f["estimaciones"])
+
+
+@pytest.mark.parametrize("cuerpo, codigo, texto", [
+    ({"escenario": "escenario_a", "plazo_dias": 2}, 422, "no admite flota por plazo"),
+    ({"escenario": "escenario_g_real", "plazo_dias": 31}, 422, "less than or equal"),
+    ({"escenario": "escenario_g_real", "plazo_dias": 0}, 422, "greater than"),
+    ({"escenario": "escenario_g_real"}, 422, "uno"),
+    ({"escenario": "escenario_g_real", "plazo_dias": 2, "limite_h": 3}, 422, "uno"),
+    ({"escenario": "no_existe", "plazo_dias": 2}, 404, "no existe"),
+])
+def test_flota_por_plazo_invalida(cliente, cuerpo, codigo, texto):
+    c, _ = cliente
+    r = c.post("/api/flota_por_plazo", json=cuerpo)
+    assert r.status_code == codigo and texto in r.text

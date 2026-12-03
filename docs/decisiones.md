@@ -793,3 +793,62 @@ Formato por entrada:
     - la página es autocontenida (gráficas en base64, ~50 KB) y abre sin conexión.
   - **La liga se queda:** en la computadora del servidor sí funciona, y el texto lo aclara.
   - **Punto 4:** `/api/economia` ya simula el campo si no está en la caché, así que descargar el trace completo para tirarlo no aporta nada.
+
+## 2026-12-03 — Flota por plazo para cosechar en los mapas reales (El Pueblito y medio círculo)
+- **Estado:** DECIDIDO (rama `oswaldo/flota-mapas-reales` en los dos repos).
+- **Pedido:** en los dos mapas principales, poner antes de simular el plazo que hay para cosechar antes de que el grano se eche a perder (en la vida real, por ejemplo 2 semanas, con 8 h de trabajo al día), estimar con eso cuántas cosechadoras y carros usar, y simular con esos.
+- **Por qué no se usó la recomendación de F5 tal cual:** es para campos rectangulares generados, con plazo en días y 3 seeds por flota. Los dos mapas se cosechan en 1 a 5 h, y El Pueblito tarda ~40 s por corrida.
+- **Decisión:**
+  - **Estimación por mapa:** `datos/flota.py` (`estimar_en_mapa`) usa el modelo de `estimar` con el área de campo del mapa y la distancia media (Manhattan) de la bodega a cada celda de campo. Las eficiencias y la interferencia están calibradas por mapa (`CALIBRACION_MAPAS`).
+  - **Plazo:** en días (o en horas de trabajo). Cada día son las horas de la jornada del escenario (`real.jornada_max_s`, 8 h): 14 días son 112 h. La corrida no se detiene de noche: los días salen de las horas, como en `datos/finanzas.py` (D3).
+  - **Criterio:** la flota de mayor ganancia que termina dentro del plazo, con la misma cuenta que `estimar` (`_cuentas`) y días de 8 h: el grano menos lo que se pierde por cada día de retraso (`perdida_por_dia`), menos la renta por hora y el diésel. Así un plazo largo no premia terminar tarde: cada día de más cuesta grano.
+  - **Verificación** (`flota_para_limite`):
+    - simula la elegida;
+    - con lo que se equivocó (horas simuladas / estimadas) corrige las demás estimaciones;
+    - si se pasó del plazo, prueba la siguiente mejor que alcanza; si sobró tiempo y una mejor alcanzaría, la prueba también;
+    - hasta 3 corridas. Una corrida que no entrega todo (atorada o en el tope de 8 h) no alcanza.
+  - **Servidor:** `POST /api/flota_por_plazo` solo para los escenarios con `"flota_por_plazo": true` en el catálogo, con `plazo_dias` (hasta 30) o `limite_h`. `/api/escenarios` da `horas_por_dia` para mostrar la conversión antes de simular. Si una flota pasaría de la jornada, su corrida lleva un tope más largo en los `cambios`. Las corridas quedan en la caché: el trace se pide después a `/api/simulaciones` con los `cambios` de la respuesta, sin volver a simular.
+  - **Unity:** campo «Plazo para cosechar» en la sección «ESCENARIO», solo en esos escenarios («2 semanas», «14 días», «14»; también «5 h» o «1:30»). Con plazo, **Simular** usa esa ruta; vacío, todo sigue como antes. Lógica pura en `FleetDeadline` (EditMode); `Harvest Sim > Agregar plazo para cosechar (flota)` lo agrega a la escena.
+  - **En estos dos mapas el plazo en días no obliga a rentar más:** hasta 1+1 termina el primer día (5.0 h y 2.4 h). Con 2 semanas gana 2+1, que termina en la mitad del tiempo y cuesta casi lo mismo por la renta por hora; 1+1 queda unos 270 MXN abajo. La respuesta lo marca con `sobra_plazo` y Unity lo dice. El plazo cambia la flota cuando es de horas.
+- **Calibración** (barrido del 2026-12-03, anticipada_plus, seed 0, horas simuladas):
+
+  | Flota | Medio círculo | El Pueblito |
+  |---|---|---|
+  | 1+1 | 2.38 | 5.01 |
+  | 2+1 | 1.33 | 2.98 |
+  | 2+2 | 1.25 | 2.58 |
+  | 3+1 | 1.00 | 2.09 |
+  | 3+2 | 1.01 | 1.90 |
+  | 4+1 | 0.97 | 1.99 |
+  | 4+2 | 0.75 | 1.55 |
+  | 4+3 | 0.72 | 1.53 |
+
+  - Con 1 cosechadora, 2 o 3 carros no adelantan (descarga en marcha en el medio círculo; en El Pueblito el carro sobra).
+  - **Ajuste:**
+    - medio círculo: eficiencia 0.81, carro 0.36 e interferencia 0.08 (error medio 3.1 %, máximo 8.2 %);
+    - El Pueblito: 0.70, 0.38 y 0.06 (2.2 % y 10.9 %);
+    - sin calibrar, los valores del campo generado daban 5.8 % y 9.8 % de error medio.
+- **Hallazgo — con 4 carros el medio círculo se atora:** 1+4, 2+4, 3+4 y 4+4 no terminaron en más de 10 min (las demás tardan 11–39 s). La que llegó al tope de 20 000 ticks (8 h) entregó 0 de 62 612 kg; las otras se detuvieron antes. Por eso `max_carros` = 3 en los dos mapas. En El Pueblito no se midió con 4 carros. Queda en `docs/estado_y_pendientes.md`.
+- **Verificado con el simulador real** (servidor en otro puerto, cuando el plazo era solo en horas y el criterio la renta; con plazos de horas la elección es la misma):
+
+  | Mapa | Plazo | Flota elegida | Horas simuladas | Tiempo de respuesta |
+  |---|---|---|---|---|
+  | Medio círculo | 1.5 h | 2+1 | 1.33 h | 14 s |
+  | Medio círculo | 0.9 h | 4+2 | 0.75 h | 12 s |
+  | El Pueblito | 2 h | 3+2 | 1.90 h | 72 s |
+
+  Las tres acertaron al primer intento, y el trace de la flota elegida salió de la caché en 0.5 s.
+  - Pruebas: `tests/test_flota.py` (estimación contra las 15 corridas medidas, elección y verificación con simulación falsa) y `tests/test_servidor.py`.
+  - Unity: EditMode 173/173 (28 nuevas en `FleetDeadlineTests`) y PlayMode 19/19.
+- **De paso, el panel lateral de Unity va en pestañas** (pedido del mismo día): Escenario (descripción y plazo), Agentes, Campo (avance y resultados del archivo), Eventos y Leyenda, una página a la vez (`SidePanelTabs`). Antes todo iba en una sola columna larga. `Harvest Sim > Panel lateral en pestañas` reparte las secciones que ya existen, sin cambiar las referencias del HUD; la prueba PlayMode `SidePanelShowsOneTabAtATime` recorre las cinco.
+
+![Plazo para cosechar en Unity](figuras/finanzas/unity_plazo_para_cosechar.jpg)
+
+- **Alternativa considerada:**
+  - solo estimar, sin simular;
+  - usar `recomendar` con 3 seeds y ganancia;
+  - una tabla medida de las 16 flotas.
+- **Por qué se descartó:**
+  - solo estimar puede errar hasta 11 % y dejar la cosecha fuera del plazo;
+  - `recomendar` tarda minutos por las seeds;
+  - una tabla medida deja de servir al cambiar la simulación, mientras que la estimación con verificación se corrige sola.

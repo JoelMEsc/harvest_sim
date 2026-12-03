@@ -215,3 +215,106 @@ def test_resumen_sin_flota_en_plazo():
          "jornada_h": 10, "recomendada": None, "fuera_de_plazo": [{"flota": [2, 2], "dias_max": 2, "horas_max": 12.5}]}
     texto = herramienta.texto(r)
     assert "Ninguna flota simulada termina en 1 día(s)" in texto and "2+2: 12.5 h" in texto
+
+
+# ---------------------------------------------------------------- flota para un límite de tiempo (mapas reales)
+
+# Horas simuladas con su escenario (config/escenario_*.json) y anticipada_plus, seed 0 (barrido del 2026-12-03):
+# (mapa, cosechadoras, carros) -> h. La calibración de CALIBRACION_MAPAS sale de aquí.
+SIMULADAS_MAPAS = {
+    ("campo_medio_circulo", 1, 1): 2.382, ("campo_medio_circulo", 2, 1): 1.328, ("campo_medio_circulo", 2, 2): 1.254,
+    ("campo_medio_circulo", 3, 1): 1.001, ("campo_medio_circulo", 3, 2): 1.008, ("campo_medio_circulo", 4, 2): 0.754,
+    ("campo_medio_circulo", 4, 3): 0.723,
+    ("el_pueblito", 1, 1): 5.009, ("el_pueblito", 2, 1): 2.983, ("el_pueblito", 2, 2): 2.580,
+    ("el_pueblito", 3, 1): 2.091, ("el_pueblito", 3, 2): 1.896, ("el_pueblito", 4, 1): 1.994,
+    ("el_pueblito", 4, 2): 1.548, ("el_pueblito", 4, 3): 1.532,
+}
+
+
+@pytest.mark.parametrize("caso", sorted(SIMULADAS_MAPAS))
+def test_la_estimacion_en_mapas_reales_se_acerca_a_la_simulacion(caso, maquinas, precios):
+    from harvest_sim.config import cargar_mapa
+    nombre, c, k = caso
+    mapa = cargar_mapa(f"mapas/{nombre}.json", RAIZ / "config")
+    assert F.estimar_en_mapa(mapa, c, k, maquinas, precios)["horas"] == pytest.approx(SIMULADAS_MAPAS[caso], rel=0.12)
+
+@pytest.fixture(scope="module")
+def medio_circulo():
+    from harvest_sim.config import cargar_mapa
+    return cargar_mapa("mapas/campo_medio_circulo.json", RAIZ / "config")
+
+
+def test_geometria_del_mapa(medio_circulo):
+    g = F.geometria_de_mapa(medio_circulo)
+    assert g["celdas"] == 966 and g["area_m2"] == 966 * 144
+    assert 250 < g["distancia_m"] < 400, "la bodega queda en la orilla del campo"
+
+
+def test_con_dias_de_plazo_todas_alcanzan_y_gana_la_de_mayor_ganancia(medio_circulo, maquinas, precios):
+    """2 semanas a 8 h/día: hasta 1+1 (~2.4 h) termina el primer día, así que el plazo no descarta ninguna y gana la
+    de mayor ganancia. Con renta por hora, 2+1 termina en la mitad del tiempo y cuesta casi lo mismo que 1+1."""
+    r = F.flota_para_plazo(medio_circulo, 14 * 8, maquinas, precios, horas_por_dia=8)
+    assert all(e["dentro"] and e["dias"] == 1 for e in r["estimaciones"])
+    assert r["ganancia_cosecha"] == max(e["ganancia_cosecha"] for e in r["estimaciones"])
+    assert r["alcanza"] and r["dias"] == 1 and r["sobra_plazo"] and r["plazo_dias"] == 14 and r["horas_por_dia"] == 8
+    assert len(r["estimaciones"]) == 12, "4 cosechadoras × 3 carros (max_carros del mapa)"
+    assert r["probadas"] == [] and r["horas_simuladas"] is None
+
+
+def test_con_horas_de_plazo_hacen_falta_mas_maquinas(medio_circulo, maquinas, precios):
+    r = F.flota_para_plazo(medio_circulo, 1.5, maquinas, precios, horas_por_dia=8)
+    dentro = [e for e in r["estimaciones"] if e["dentro"]]
+    assert r["alcanza"] and r["horas_estimadas"] <= 1.5 and r["cosechadoras"] >= 2 and not r["sobra_plazo"]
+    assert r["ganancia_cosecha"] == max(e["ganancia_cosecha"] for e in dentro)
+
+
+def test_los_dias_de_retraso_cuestan_grano(maquinas, precios):
+    """Un plazo de varios días con jornadas cortas: la flota que termina antes pierde menos grano por día."""
+    from harvest_sim.config import cargar_mapa
+    pueblito = cargar_mapa("mapas/el_pueblito.json", RAIZ / "config")
+    corto = F.flota_para_plazo(pueblito, 10, maquinas, dict(precios, perdida_por_dia=0.0), horas_por_dia=2)
+    caro = F.flota_para_plazo(pueblito, 10, maquinas, dict(precios, perdida_por_dia=0.2), horas_por_dia=2)
+    assert corto["alcanza"] and caro["alcanza"]
+    assert caro["dias"] <= corto["dias"] and caro["cosechadoras"] >= corto["cosechadoras"]
+
+
+def test_plazo_imposible_da_la_mas_rapida(medio_circulo, maquinas, precios):
+    r = F.flota_para_plazo(medio_circulo, 0.1, maquinas, precios, horas_por_dia=8)
+    assert not r["alcanza"]
+    assert r["horas_estimadas"] == min(e["horas"] for e in r["estimaciones"])
+
+
+def test_la_verificacion_corrige_una_estimacion_optimista(medio_circulo, maquinas, precios):
+    """La simulación tarda 30 % más que la estimación: la primera elegida se pasa y se prueba otra más rápida."""
+    estimadas = {(e["cosechadoras"], e["carros"]): e["horas"]
+                 for e in F.flota_para_plazo(medio_circulo, 1.5, maquinas, precios, 8)["estimaciones"]}
+    llamadas = []
+
+    def simular(c, k):
+        llamadas.append((c, k))
+        return estimadas[(c, k)] * 1.3, True
+
+    r = F.flota_para_plazo(medio_circulo, 1.5, maquinas, precios, 8, simular=simular)
+    assert len(llamadas) >= 2 and r["alcanza"] and r["horas_simuladas"] <= 1.5
+    assert not r["probadas"][0]["alcanza"], "la primera se pasó"
+    assert r["horas_simuladas"] == pytest.approx(estimadas[(r["cosechadoras"], r["carros"])] * 1.3, abs=1e-3)
+
+
+def test_la_verificacion_prueba_una_mejor_si_sobra_tiempo(medio_circulo, maquinas, precios):
+    estimadas = {(e["cosechadoras"], e["carros"]): e["horas"]
+                 for e in F.flota_para_plazo(medio_circulo, 1.5, maquinas, precios, 8)["estimaciones"]}
+    r = F.flota_para_plazo(medio_circulo, 1.5, maquinas, precios, 8,
+                           simular=lambda c, k: (estimadas[(c, k)] * 0.6, True))
+    assert r["alcanza"] and r["ganancia_cosecha"] >= r["probadas"][0]["ganancia_cosecha"]
+
+
+def test_una_corrida_que_no_termina_no_alcanza(medio_circulo, maquinas, precios):
+    r = F.flota_para_plazo(medio_circulo, 1.5, maquinas, precios, 8, simular=lambda c, k: (8.0, False),
+                           max_intentos=2)
+    assert not r["alcanza"] and len(r["probadas"]) == 2
+    assert all(not p["completa"] and not p["alcanza"] for p in r["probadas"])
+
+
+def test_plazo_de_flota_invalido(medio_circulo, maquinas, precios):
+    with pytest.raises(ValueError, match="positivos"):
+        F.flota_para_plazo(medio_circulo, 0, maquinas, precios, 8)

@@ -173,6 +173,7 @@ bash scripts/servidor.sh --ejemplo      # traces de ejemplo, sin simular (para p
 | `POST /api/simulaciones` | Simular un escenario con cambios, o un campo nuevo con su flota |
 | `POST /api/economia` | Costos y ganancia en pesos de una corrida |
 | `POST /api/recomendaciones` y `GET /api/recomendaciones/{id}` | Recomendación de flota en segundo plano: una a la vez, en orden de llegada, con avance |
+| `POST /api/flota_por_plazo` | Mapas reales: la flota de mayor ganancia que cosecha todo antes del plazo (`plazo_dias`, de 8 h de trabajo, o `limite_h`), verificada simulando. Devuelve los `cambios` para pedir su trace a `/api/simulaciones` |
 | `GET /dashboard/simulacion?…` y `GET /dashboard/{id}` | Dashboard en pesos de una simulación o de una recomendación |
 
 El servidor guarda las recomendaciones en memoria: si se reinicia, se pierden.
@@ -188,7 +189,8 @@ Proyecto aparte: [`harvest-simu-visualization`](https://github.com/GioMax102/har
 3. Abre la escena `Assets/Scenes/HarvestPlayback.unity` y pulsa **Play**.
 4. En la barra superior, elige el **escenario** y la **estrategia** y pulsa **Simular**:
    - el recomendado, «El Pueblito · máquinas reales», ya viene elegido;
-   - la sección «ESCENARIO» del panel explica qué es, cuánto tarda y si la semilla cambia el resultado.
+   - la pestaña **Escenario** del panel lateral explica qué es, cuánto tarda y si la semilla cambia el resultado;
+   - el panel va en pestañas: **Escenario**, **Agentes** (tarjetas de cada vehículo), **Campo** (avance y resultados), **Eventos** y **Leyenda**.
 5. Sin servidor, el HUD avisa y reproduce el trace local de G real que trae la escena.
 
 ### 7.2 Campo nuevo y recomendación
@@ -203,6 +205,23 @@ El botón **Campo nuevo** abre un panel:
 | **Dashboard** | Abre en el navegador los costos y la comparación de flotas |
 
 Los datos del panel son el largo y el ancho (m), el plazo en días (vacío = sin plazo), las cosechadoras y los carros.
+
+### 7.2.1 Plazo para cosechar en los mapas reales
+
+Con «El Pueblito · máquinas reales» o «Campo de pivote (medio círculo) · máquinas reales» elegido, la pestaña **Escenario** del panel lateral muestra **Plazo para cosechar**: el tiempo que hay antes de que el grano se eche a perder.
+
+1. Escribe el plazo: `2 semanas`, `14 días` o `14` (sin unidad son días), hasta 30 días. Cada día son 8 h de trabajo (la jornada del escenario): 2 semanas son 112 h. También acepta horas de trabajo: `5 h`, `1:30`.
+2. Pulsa **Simular**:
+   - el servidor estima cuánto tardaría cada flota (hasta 4 cosechadoras y 3 carros);
+   - elige la de mayor ganancia que termina dentro del plazo (resta la renta y el grano que se pierde por cada día de retraso);
+   - la verifica simulando; si se pasó, prueba otra (hasta 3 corridas).
+3. Unity reproduce esa flota. Debajo del plazo dice cuál fue, en cuánto y en qué día terminó, y su ganancia. Si ninguna alcanza, avisa y reproduce la más rápida que probó.
+
+**Ojo con estos dos mapas:** son chicos para estas máquinas. Hasta 1 cosechadora y 1 carro terminan el primer día (El Pueblito en 5 h, el medio círculo en 2.4 h), así que un plazo de días nunca obliga a rentar más. El panel lo dice, y se elige la flota de mayor ganancia: con renta por hora, 2+1 termina en la mitad del tiempo y cuesta casi lo mismo que 1+1. El plazo solo cambia la flota cuando es de horas, por ejemplo «3 h».
+
+El Pueblito tarda de 40 s a 2 min por corrida; el medio círculo, de 10 a 30 s. Con el campo vacío se usa la flota del escenario (2+2).
+
+![Plazo para cosechar en Unity](figuras/finanzas/unity_plazo_para_cosechar.jpg)
 
 ### 7.3 Controles
 
