@@ -64,7 +64,7 @@ bash scripts/correr_todos.sh                             # A–G, gráficas, exp
 | Reentrenar M1 (~21 min por algoritmo en G) | `python tools/entrenar_despacho.py config/<escenario>.json --algoritmo {qlearning,sarsa} --episodios 60 --epsilon 0.2`; las tablas quedan en `config/aprendizaje/` y se versionan |
 | Regenerar el mapa desde el KML y el DEM (sin red) | `python tools/kml_a_mapa.py --figura docs/figuras/terreno/el_pueblito_mapa.png`; el medio círculo, con `config/mapas/campo_medio_circulo.convertidor.json` como primer argumento |
 | Traces para Unity | `python tools/exportar_traces_unity.py ../harvest-simu-visualization/Assets/Data/Traces/<carpeta> --escenarios ... --estrategias ... --seed 0`; se documentan en `Assets/Data/Traces/README.md` |
-| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 108/108. Con `-testPlatform PlayMode`: 14/14, más una de punta a punta que corre solo con el servidor encendido |
+| Pruebas de Unity (con el editor cerrado; si está abierto, copiar el proyecto a otra carpeta y correr ahí) | `Unity -batchmode -projectPath harvest-simu-visualization -runTests -testPlatform EditMode -testResults <xml>`; hoy 145/145 (3 dic). Con `-testPlatform PlayMode`: 18/18; 2 son de punta a punta y solo prueban algo con el servidor encendido |
 | Capturas de Unity | `Unity -batchmode -projectPath ... -executeMethod HarvestSim.Editor.HarvestCapture.CaptureFromCommandLine -captureDir <carpeta> -captureTrace <Assets/...json> -captureTick N [-captureFraction 0.5] [-captureHud] -quit` |
 
 **Escenarios con mapa:**
