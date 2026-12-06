@@ -15,7 +15,7 @@ Las **cosechadoras** recorren un campo en cuadrícula en serpentina. Cuando una 
 
 La simulación está escrita en Python y produce un log por corrida (`trace.json`). El visor, las métricas, las gráficas, los experimentos y el dashboard **solo leen ese archivo**: la simulación es la única fuente de verdad.
 
-> **Estado (3 de diciembre de 2026): presentación final.** Todo está en `main`, con la etiqueta `v1.0-final` (también en el repositorio de Unity).
+> **Estado (3 de diciembre de 2026): presentación final.** Todo está en `main`, con la etiqueta `v1.0.1-final` (también en el repositorio de Unity).
 > - Segunda entrega: escenarios A–F, subasta Contract Net, despacho anticipado, combustible, costo J y servidor FastAPI.
 > - Campo real de El Pueblito (escenario G, trace 2.3).
 > - Hileras reales con vueltas Dubins y descarga en marcha (trace 2.4).
