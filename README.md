@@ -2,8 +2,6 @@
 
 Reto agrícola multiagente con John Deere · Equipo 3 · TC2008B.
 
-**Carpeta de Drive con evidencias:** [Google Drive](https://drive.google.com/drive/folders/1XX1WP433XIvwLuCjnjkFnRm9IYrBwJON?usp=sharing)
-
 Las **cosechadoras** recorren un campo en cuadrícula en serpentina. Cuando una se llena (o está por llenarse), pide un **carro recolector**, que va hasta ella, recibe el grano y lo lleva a la **bodega**. El tiempo que la cosechadora pasa llena esperando al carro es el **tiempo ocioso**, la métrica principal del reto.
 
 - **Línea base reactiva** (primera entrega): el carro sale solo cuando la cosechadora ya está llena.
@@ -28,7 +26,7 @@ La simulación está escrita en Python y produce un log por corrida (`trace.json
 > - Dashboard web (`web/`, Vite + React) que lee las corridas publicadas en Firestore: ver [`web/README.md`](web/README.md).
 > - Un segundo campo real, el **campo de pivote en medio círculo** (`escenario_medio_circulo`), convertido desde su KML y simulado con la configuración final (máquinas reales, hileras, velocidad por suelo y descarga en marcha).
 >
-> Hay 1053 pruebas de la simulación y 17 del bot. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión.
+> Hay 1086 pruebas de la simulación y 17 del bot. A, B y C siguen dando exactamente las métricas de la primera entrega, y G tiene su propia regresión.
 >
 > - **Para usarlo:** [`docs/manual_usuario.md`](docs/manual_usuario.md).
 > - **Para retomarlo:** [`docs/estado_y_pendientes.md`](docs/estado_y_pendientes.md).
@@ -48,8 +46,8 @@ Seis pasos, de lo más rápido a lo más completo. Cada uno sirve solo; los tiem
 **1. Instalar** (una vez, desde la carpeta `harvest_sim`):
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate; en cada terminal nueva
+python3.12 -m venv .venv        # Windows: py -3.12 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1; en cada terminal nueva
 pip install -r requirements.txt
 pip install -e .
 ```
@@ -106,7 +104,7 @@ La terminal imprime la flota recomendada, la ganancia de cada flota en pesos con
    - `/recomendar 300 200 1` va mostrando el avance.
 
 **Comprobar que todo funciona:**
-- `pytest` corre las 1053 pruebas (~5 min en Linux). En Windows fallan 5 que dependen de Linux (rutas `/tmp`, el fin de línea del KML y la codificación al leer el dashboard); en el CI pasan todas.
+- `pytest` corre las 1086 pruebas (~12 min en Linux). En Windows fallan 5 que dependen de Linux (rutas `/tmp`, el fin de línea del KML y la codificación al leer el dashboard); en el CI pasan todas.
 - `PYTHONPATH=bot:src pytest bot/tests` corre las 17 del bot. Necesitan `bot/requirements.txt`.
 - `bash scripts/verificar_instalacion.sh` instala desde cero en una carpeta temporal y corre todo.
 
@@ -390,7 +388,7 @@ Cada escenario es un JSON en `config/` (nada de valores fijos en el código):
 ## Pruebas y CI
 
 ```bash
-pytest                                                    # 1053 pruebas
+pytest                                                    # 1086 pruebas
 pytest tests/test_integracion.py                          # corridas completas de A–F (y D, E, F con las 4 estrategias)
 pytest tests/test_terreno_integracion.py                  # G completo: R10, R12, R13 y compactación del suelo
 python tools/verificar_terreno.py                         # G × 4 estrategias × 20 seeds (~3 min), revisado desde el trace
